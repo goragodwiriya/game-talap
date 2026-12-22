@@ -75,4 +75,16 @@ var carts = []Cart{
 			{[2]string{"แข่งกันเอง", "Race each other"}, [2]string{"ใครแต้มมากกว่าชนะ มีแมลงมาร่วมแข่งด้วย", "Most points wins, with two bugs in the way"}, true},
 		},
 	},
+	{
+		ID: "rocket", Name: [2]string{"บั้งไฟตะลุยอวกาศ", "Bang Fai Rockets"},
+		Tag:  [2]string{"ขี่บั้งไฟยิงหินอวกาศและยานกระติ๊บ", "Ride bamboo rockets against moon rocks and rice-basket ships"},
+		A:    [2]string{"ยิง (กดค้างได้)", "Fire (hold to repeat)"},
+		B:    [2]string{"เกราะ (กดค้าง ใช้แรงเกราะ)", "Shield (hold, uses energy)"},
+		How:  [][2]string{{"ซ้ายขวาหมุนตัว ขึ้นจุดไฟขับ ลงชะลอ ออกขอบจอแล้วโผล่อีกฝั่ง", "Left/right turn, up thrusts, down slows. Edges wrap around."}, {"หินก้อนใหญ่แตกเป็นก้อนเล็ก เกราะกระแทกหินได้", "Big rocks split. Your shield can ram them."}},
+		Body: rgb(0x4a48b8), Edge: rgb(0xb0b4ff), Label: rocketLabel, Tune: "rocket", New: newRocket, Warm: func() { prewarm("space0", "space1", "space2") },
+		Modes: []Mode{
+			{[2]string{"ช่วยกันกวาดล้าง", "Clear the sky"}, [2]string{"10 รอบ มียานแม่ 2 ลำ คนละ 3 ชีวิต ยืมกันได้", "10 waves, 2 motherships, 3 lives each, shareable"}, false},
+			{[2]string{"ดวลรอบดวงอาทิตย์", "Duel around the sun"}, [2]string{"ยิงโดนอีกฝ่ายครบ 7 ครั้งก่อนชนะ", "First to 7 hits wins"}, true},
+		},
+	},
 }

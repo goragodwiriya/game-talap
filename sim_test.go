@@ -93,6 +93,8 @@ func TestDeterministic(t *testing.T) {
 					return fmt.Sprint(v.pl, v.en, v.sh)
 				case *raceGame:
 					return fmt.Sprint(v.c, v.peel)
+				case *rocketGame:
+					return fmt.Sprint(v.pl, v.rock, v.foe)
 				case *snakeGame:
 					return fmt.Sprint(v.pl, v.fr, v.bug, v.wins)
 				}

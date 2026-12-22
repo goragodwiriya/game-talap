@@ -194,3 +194,28 @@ func TestRaceBots(t *testing.T) {
 		}
 	}
 }
+
+func TestRocketBots(t *testing.T) {
+	for mode := 0; mode < 3; mode++ {
+		var res [5]int
+		dur, wave := 0, 0
+		for seed := uint64(1); seed <= 9; seed++ {
+			g := newRocket(mode%2, seed*991).(*rocketGame)
+			if mode == 2 {
+				g.Alone()
+			}
+			a, b := newCPU(1, 1), newCPU(int(seed)%3, 2)
+			i := 0
+			for ; i < 60*1800 && g.Done() == nil; i++ {
+				g.Step([2]Pad{g.think(a, 0), g.think(b, 1)})
+			}
+			if g.Done() == nil {
+				t.Fatalf("โหมด %d เมล็ด %d ไม่จบ รอบ %d หิน %d ศัตรู %+v", mode, seed, g.wave, len(g.rock), g.foe)
+			}
+			res[g.Done().Win+1]++
+			dur += i / 60
+			wave += g.wave + 1
+		}
+		t.Logf("โหมด %d ผล(แพ้,P1,P2,ร่วม,เสมอ) %v เฉลี่ย %d วินาที รอบ %.1f", mode, res, dur/9, float64(wave)/9)
+	}
+}
