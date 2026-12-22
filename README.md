@@ -45,6 +45,7 @@ Esc พักเกม, F11 เต็มจอ, Enter ยืนยัน เป�
 
 ## ของที่นำมาใช้
 
-- Ebitengine และไลบรารีที่มากับมัน (Apache License 2.0)
+- Ebitengine (Apache License 2.0) และโค้ดที่รวมมาข้างใน เช่น GLFW (zlib)
+- jfreymuth/pulse (MIT) กับ srwiley/rasterx (BSD)
 - go-text/typesetting (BSD หรือ Unlicense), golang.org/x (BSD)
 - ฟอนต์ Chakra Petch (SIL Open Font License 1.1, รวมไว้ใน `THIRD_PARTY_LICENSES.txt`)
