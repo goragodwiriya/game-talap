@@ -315,13 +315,19 @@ type hopGame struct {
 	view   hopView // ใช้เฉพาะตอนวาด ไม่มีผลกับกติกา
 }
 
+// startLevel ข้ามไปด่านที่ต้องการ ใช้ตอนทดสอบด่าน
+func startLevel(n int) int {
+	if v, err := strconv.Atoi(os.Getenv("TALAPKHU_LEVEL")); err == nil && v >= 1 && v <= n {
+		return v - 1
+	}
+	return 0
+}
+
 func newHop(mode int, seed uint64) Game {
 	g := &hopGame{race: mode == 1, r: RNG{s: seed | 1}, conts: 3}
 	g.fx.r = RNG{s: seed ^ 5}
 	g.pl[0].hp, g.pl[1].hp = 3, 3
-	if n, err := strconv.Atoi(os.Getenv("TALAPKHU_LEVEL")); err == nil && n >= 1 && n <= len(hopLevels) {
-		g.lv = n - 1 // ข้ามไปด่านที่ต้องการ ใช้ตอนทดสอบด่าน
-	}
+	g.lv = startLevel(len(hopLevels))
 	g.load()
 	return g
 }

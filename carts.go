@@ -63,4 +63,16 @@ var carts = []Cart{
 			{[2]string{"ดวลหาง", "Tail duel"}, [2]string{"ใครชนก่อนแพ้ ชนะ 3 ยกก่อนได้แชมป์", "Crash and lose. First to 3 rounds"}, true},
 		},
 	},
+	{
+		ID: "race", Name: [2]string{"ตุ๊กตุ๊กซิ่ง", "Tuk-Tuk Dash"},
+		Tag:  [2]string{"ซิ่งตุ๊กตุ๊กสี่คันรอบสนาม เก็บของ แกล้งกันได้", "Four tuk-tuks, tiny tracks and plenty of tricks"},
+		A:    [2]string{"เร่ง (กดค้าง)", "Drive (hold)"},
+		B:    [2]string{"ใช้ของที่เก็บได้", "Use your item"},
+		How:  [][2]string{{"ซ้ายขวาเลี้ยว ลงเบรก ออกนอกถนนแล้วจะช้า", "Left/right steers, down brakes. Grass slows you down."}, {"กล่องให้พริกเร่งเครื่อง เปลือกกล้วย หรือเกราะ", "Boxes give a chili boost, a banana peel or a shield."}},
+		Body: rgb(0x2f78d0), Edge: rgb(0x9cd4ff), Label: raceLabel, Tune: "race", New: newRace, Warm: func() { prewarm("road0", "road1", "road2", "road3") },
+		Modes: []Mode{
+			{[2]string{"ทีมเราแข่งกับแมลง", "Our team against the bugs"}, [2]string{"4 สนาม สนามละ 5 รอบ รวมแต้มทุกสนาม", "4 tracks, 5 laps each, points add up"}, false},
+			{[2]string{"แข่งกันเอง", "Race each other"}, [2]string{"ใครแต้มมากกว่าชนะ มีแมลงมาร่วมแข่งด้วย", "Most points wins, with two bugs in the way"}, true},
+		},
+	},
 }

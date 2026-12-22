@@ -142,6 +142,7 @@ type snakeGame struct {
 func newSnake(mode int, seed uint64) Game {
 	g := &snakeGame{duel: mode == 1, lives: 5, r: RNG{s: seed | 1}}
 	g.fx.r = RNG{s: seed ^ 5}
+	g.stage = startLevel(len(snMaps))
 	g.load()
 	return g
 }
@@ -304,7 +305,6 @@ func (g *snakeGame) Step(in [2]Pad) {
 		return
 	case 2:
 		if g.st > 130 {
-			g.stage++
 			if g.duel && max(g.wins[0], g.wins[1]) >= snGoal {
 				w := 0
 				if g.wins[1] > g.wins[0] {
@@ -313,10 +313,11 @@ func (g *snakeGame) Step(in [2]Pad) {
 				g.finish(w)
 				return
 			}
-			if !g.duel && g.stage >= len(snMaps) {
+			if !g.duel && g.stage+1 >= len(snMaps) {
 				g.finish(2)
 				return
 			}
+			g.stage++
 			g.lives = min(6, g.lives+1)
 			g.load()
 		}

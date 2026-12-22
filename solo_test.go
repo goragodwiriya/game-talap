@@ -152,3 +152,45 @@ func TestSnakeMaps(t *testing.T) {
 		}
 	}
 }
+
+func TestRaceBots(t *testing.T) {
+	for n, tr := range rcRoads { // ถนนต้องไม่ทับกันเองและอยู่ในจอ
+		for i, p := range tr.p {
+			if p[0] < rcHalf+6 || p[0] > W-rcHalf-6 || p[1] < rcHalf+6 || p[1] > rcH-rcHalf-6 {
+				t.Errorf("สนาม %d จุด %d ชิดขอบ %v", n+1, i, p)
+			}
+			for j := i + 16; j < len(tr.p) && j-i < len(tr.p)-16; j++ {
+				if q := tr.p[j]; (p[0]-q[0])*(p[0]-q[0])+(p[1]-q[1])*(p[1]-q[1]) < 52*52 {
+					t.Errorf("สนาม %d ถนนชิดกันที่ %v กับ %v", n+1, p, q)
+					break
+				}
+			}
+		}
+	}
+	for mode := 0; mode < 3; mode++ {
+		for skill := 0; skill < 3; skill++ {
+			var res [5]int
+			dur, pt := 0, [4]int{}
+			for seed := uint64(1); seed <= 6; seed++ {
+				g := newRace(mode%2, seed*991).(*raceGame)
+				if mode == 2 {
+					g.Alone()
+				}
+				a, b := newCPU(1, 1), newCPU(skill, 2)
+				i := 0
+				for ; i < 60*900 && g.Done() == nil; i++ {
+					g.Step([2]Pad{g.think(a, 0), g.think(b, 1)})
+				}
+				if g.Done() == nil {
+					t.Fatalf("โหมด %d เมล็ด %d ไม่จบ สนาม %d %+v", mode, seed, g.tr, g.c)
+				}
+				res[g.Done().Win+1]++
+				dur += i / 60
+				for k := range pt {
+					pt[k] += g.c[k].pts
+				}
+			}
+			t.Logf("โหมด %d เก่ง %d ผล(แพ้,P1,P2,ร่วม,เสมอ) %v เฉลี่ย %d วินาที แต้ม %v", mode, skill, res, dur/6, pt)
+		}
+	}
+}
