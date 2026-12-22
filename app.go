@@ -40,6 +40,7 @@ type Cart struct {
 	Label      func(c *Canvas, x, y float64, t int)
 	Tune       string
 	New        func(mode int, seed uint64) Game
+	Warm       func() // เตรียมภาพใหญ่ในเบื้องหลังตอนเปิดหน้าโหมด
 }
 
 func tt(p [2]string) string { return T(p[0], p[1]) }
@@ -71,6 +72,8 @@ type App struct {
 	bindK   int
 	binding bool
 	fade    int
+	paceT   int
+	slow    int
 }
 
 func NewApp() *App {
@@ -167,6 +170,9 @@ func (a *App) upMenu() error {
 		switch {
 		case a.item < n:
 			a.sel = a.item
+			if w := carts[a.sel].Warm; w != nil {
+				w()
+			}
 			a.goTo(scMode)
 		case a.item == n:
 			a.from = scMenu
@@ -412,8 +418,24 @@ func (a *App) leaveSettings() {
 
 // ---------- วาด ----------
 
+// pace ดูว่าเครื่องวาดทันไหม ถ้าช้าต่อเนื่องราวสามวินาทีให้ลดแสงลงเอง
+func (a *App) pace() {
+	if a.c.lite || a.t < 180 || a.t < a.paceT+30 || !ebiten.IsFocused() || os.Getenv("TALAPKHU_SEED") != "" {
+		return
+	}
+	a.paceT = a.t
+	if ebiten.ActualFPS() > 48 {
+		a.slow = 0
+		return
+	}
+	if a.slow++; a.slow >= 6 {
+		a.c.lite = true
+	}
+}
+
 func (a *App) Draw(scr *ebiten.Image) {
 	c := a.c
+	a.pace()
 	scr.Fill(rgb(0x0e0b16))
 	c.Begin(scr)
 	c.quiet = a.sc == scResult
@@ -442,51 +464,66 @@ func (a *App) Draw(scr *ebiten.Image) {
 	c.Flush()
 }
 
-func (a *App) backdrop(c *Canvas) {
-	c.Rect(0, 0, W, H, rgb(0x241d38))
-	for i := 0; i < 9; i++ { // แถบเฉียงเลื่อนช้าๆ
-		x := math.Mod(float64(i)*64+float64(a.t)*0.25, 576) - 80
-		for k := 0; k < 27; k++ {
-			c.Rect(x+float64(26-k)*3, float64(k)*10, 30, 10, rgb(0x2b2342))
+// backdrop สวนยามเช้าเลื่อนช้าๆ อยู่หลังเมนู dark คือความมืดที่ทับ
+func (a *App) backdrop(c *Canvas, dark float64) {
+	th := useTheme(0)
+	t := float64(a.t)
+	c.Back(func() {
+		c.Sky(th, t*0.3, t)
+		c.Layer(0, "far", t*0.03, 226, 1.1)
+		c.Layer(0, "mid", t*0.08, 236, 1.1)
+		c.Layer(0, "near", t*0.16, 246, 1.2)
+		c.Rays(th, t)
+	})
+	for i := 0; i < 18; i++ {
+		x := math.Mod(hash2(i, 1)*600+t*(0.15+hash2(i, 2)*0.3), W+40) - 20
+		y := math.Mod(hash2(i, 3)*330+t*(0.12+hash2(i, 4)*0.15), H+40) - 20
+		if i%3 == 0 {
+			c.Glow(x, y, 6, rgb(th.light), 0.5)
+			continue
 		}
+		c.Spr("leaf0", x, y, SprOp{Ang: t/40 + hash2(i, 5)*6, SY: math.Cos(t/25 + float64(i))})
 	}
-	c.Rect(0, 236, W, 34, rgb(0x171226))
-	c.Rect(0, 236, W, 1, rgb(0x4a3f6b))
+	c.Box(0, 0, W, H, 0, alpha(rgb(0x1c1440), dark*0.7), alpha(rgb(0x120c28), dark), 0, cInk, 0)
+	c.Spr("vig", 0, 0, SprOp{Tint: rgb(0x140c30)})
 }
 
 func (a *App) cart(c *Canvas, i int, x, y float64, on bool) {
 	ct := carts[i]
-	const w, h = 100, 112
+	const w, h = 100, 114
+	c.Box(x+2, y+5, w-4, h, 10, alpha(cInk, 0.7), alpha(cInk, 0.7), 0, cInk, 10)
 	if on {
-		c.Panel(x-3, y-3, w+6, h+6, cGold, cGold)
+		c.Glow(x+w/2, y+h/2, 100, cGold, 0.45+0.1*math.Sin(float64(a.t)/12))
+		c.Box(x-3, y-3, w+6, h+6, 12, cGold, rgb(0xe08a30), 0, cInk, 0)
 	}
-	c.Rect(x+3, y+4, w, h, alpha(rgb(0x0e0b16), 0.5))
-	c.Panel(x, y, w, h, ct.Body, cInk)
-	c.Rect(x+3, y+2, w-6, 2, ct.Edge)
-	for k := 0.0; k < 4; k++ { // ร่องจับ
-		c.Rect(x+34+k*8, y+6, 5, 2, alpha(cInk, 0.45))
+	c.Box(x, y, w, h, 9, tone(ct.Body, 1.25), tone(ct.Body, 0.66), 1.4, tone(ct.Edge, 1.1), 0)
+	c.Box(x+4, y+2.6, w-8, 7, 3.5, alpha(cWhite, 0.45), alpha(cWhite, 0.05), 0, cInk, 0)
+	for k := 0.0; k < 5; k++ { // ร่องจับ
+		c.Box(x+32+k*7.6, y+5, 5, 3, 1.5, alpha(cInk, 0.5), alpha(cInk, 0.2), 0, cInk, 0)
 	}
-	c.Rect(x+24, y+h-9, w-48, 8, cInk) // ขั้วตลับ
-	for k := 0.0; k < 10; k++ {
-		c.Rect(x+26+k*5, y+h-7, 3, 6, cGold)
+	c.Box(x+22, y+h-10, w-44, 9, 3, rgb(0x2a1e44), rgb(0x120c22), 0, cInk, 0) // ขั้วตลับ
+	for k := 0.0; k < 9; k++ {
+		c.Box(x+25.5+k*5.6, y+h-8, 3.6, 7, 1, rgb(0xfff0a0), rgb(0xc8862c), 0, cInk, 0)
 	}
-	c.Rect(x+7, y+12, w-14, h-26, cInk)
-	c.Rect(x+8, y+13, w-16, 56, rgb(0x3b3350))
-	ct.Label(c, x+8, y+13, a.t)
-	c.Rect(x+8, y+69, w-16, h-84, cWhite)
+	c.Box(x+6, y+11, w-12, h-24, 5, rgb(0x241a3c), rgb(0x382a58), 0, cInk, 0)
+	c.Clip(x+8, y+13, w-16, 56, func() { ct.Label(c, x+8, y+13, a.t) })
+	c.Box(x+7, y+12, w-14, 58, 4, color.RGBA{}, color.RGBA{}, 1.6, rgb(0x241a3c), 0)
+	c.Box(x+8, y+70, w-16, h-85, 4, rgb(0xfffdf4), rgb(0xf0dcc0), 0, cInk, 0)
 	nm := tt(ct.Name)
 	size := 11.0
 	for c.TextW(nm, size) > w-20 {
 		size -= 0.5
 	}
-	c.Plain(nm, x+w/2, y+87, size, cInk, alCenter)
+	c.Plain(nm, x+w/2, y+88, size, rgb(0x34204c), alCenter)
 }
 
 func (a *App) drawMenu(c *Canvas) {
-	a.backdrop(c)
-	c.Text(T("ตลับคู่", "Talap Khu"), 240, 37, 30, cGold, alCenter)
-	c.Hero(0, 146, 42, HeroPose{Face: 1, Walk: a.t / 8 % 4})
-	c.Hero(1, 334, 42, HeroPose{Face: -1, Walk: a.t/8%4 + 2})
+	a.backdrop(c, 0.42)
+	t := float64(a.t)
+	c.Glow(240, 28, 130, cGold, 0.28)
+	c.Text(T("ตลับคู่", "Talap Khu"), 240, 38, 32, cGold, alCenter)
+	c.Hero(0, 142, 46, HeroPose{Face: 1, Walk: t/7 + 0.01, Scale: 1.05, Blink: a.t/6%30 == 3})
+	c.Hero(1, 338, 46, HeroPose{Face: -1, Walk: t/7 + 1.5, Scale: 1.05, Blink: a.t/6%30 == 17})
 	c.Text(T("เสียบตลับ แล้วชวนอีกคนมานั่งข้างๆ", "Pick a cartridge and grab the seat next to a friend"), 240, 61, 10, cWhite, alCenter)
 	n := len(carts)
 	gap := 12.0
@@ -495,27 +532,22 @@ func (a *App) drawMenu(c *Canvas) {
 		y := 74.0
 		on := a.item == i
 		if on {
-			y -= 4 + math.Round(math.Sin(float64(a.t)/14)*1.5)
+			y -= 4 + math.Sin(t/14)*1.5
 		}
 		a.cart(c, i, x0+float64(i)*(100+gap), y, on)
 	}
 	if a.item < n {
-		c.Text(tt(carts[a.item].Tag), 240, 210, 11, cWhite, alCenter)
+		c.Text(tt(carts[a.item].Tag), 240, 209, 11, cWhite, alCenter)
 	}
 	for k, s := range []string{T("ตั้งค่า", "Settings"), T("ออก", "Quit")} {
 		x := 196 + float64(k)*88
 		on := a.item == n+k
-		col, edge := rgb(0x3b3350), rgb(0x5a4d80)
-		tc := cWhite
+		col, edge := rgb(0x4a3c74), rgb(0x8a78c0)
 		if on {
-			col, edge, tc = cGold, cWhite, cInk
+			col, edge = rgb(0xf0a838), cWhite
 		}
-		c.Panel(x-38, 217, 76, 16, col, edge)
-		if on {
-			c.Plain(s, x, 229, 10, tc, alCenter)
-		} else {
-			c.Text(s, x, 229, 10, tc, alCenter)
-		}
+		c.Panel(x-38, 217, 76, 18, col, edge)
+		c.Text(s, x, 230, 10.5, cWhite, alCenter)
 	}
 	a.legend(c)
 }
@@ -529,15 +561,16 @@ func keysLine(p int) (string, string, string) {
 func (a *App) legend(c *Canvas) {
 	for p := 0; p < 2; p++ {
 		x := 16 + float64(p)*236
-		c.Hero(p, x+6, 262, HeroPose{})
+		c.Box(x-8, 239, 228, 28, 8, alpha(rgb(0x3c2f68), 0.8), alpha(rgb(0x1c1438), 0.8), 1, alpha(cP[p], 0.7), 0)
+		c.Hero(p, x+6, 260, HeroPose{Scale: 0.68, Head: true})
 		mv, ka, kb := keysLine(p)
-		c.Text(fmt.Sprintf(T("ผู้เล่น %d", "Player %d"), p+1), x+20, 251, 9, cP[p], alLeft)
-		c.Text(fmt.Sprintf(T("เดิน %s   ปุ่ม A = %s   ปุ่ม B = %s", "Move %s   A = %s   B = %s"), mv, ka, kb), x+20, 263, 9, cWhite, alLeft)
+		c.Text(fmt.Sprintf(T("ผู้เล่น %d", "Player %d"), p+1), x+20, 250, 9, cP[p], alLeft)
+		c.Text(fmt.Sprintf(T("เดิน %s   ปุ่ม A = %s   ปุ่ม B = %s", "Move %s   A = %s   B = %s"), mv, ka, kb), x+20, 261.5, 9, cWhite, alLeft)
 	}
 }
 
 func (a *App) drawMode(c *Canvas) {
-	a.backdrop(c)
+	a.backdrop(c, 0.72)
 	ct := carts[a.sel]
 	a.cart(c, a.sel, 24, 48, false)
 	c.Text(tt(ct.Name), 146, 36, 22, cGold, alLeft)
@@ -545,9 +578,9 @@ func (a *App) drawMode(c *Canvas) {
 	y := 64.0
 	for i, m := range ct.Modes {
 		on := a.item == i
-		fill, edge := rgb(0x3b3350), rgb(0x5a4d80)
+		fill, edge := rgb(0x44366e), rgb(0x7a68b0)
 		if on {
-			fill, edge = rgb(0x5b3a7d), cGold
+			fill, edge = rgb(0xa04cb8), cGold
 		}
 		c.Panel(146, y, 310, 34, fill, edge)
 		c.Text(tt(m.Name), 158, y+15, 13, cWhite, alLeft)
@@ -578,9 +611,9 @@ func (a *App) dim(c *Canvas, v float64) {
 func (a *App) buttons(c *Canvas, y float64, items ...string) {
 	for i, s := range items {
 		on := a.item == i
-		fill, edge := rgb(0x3b3350), rgb(0x5a4d80)
+		fill, edge := rgb(0x44366e), rgb(0x7a68b0)
 		if on {
-			fill, edge = rgb(0x5b3a7d), cGold
+			fill, edge = rgb(0xa04cb8), cGold
 		}
 		c.Panel(165, y+float64(i)*22, 150, 19, fill, edge)
 		c.Text(s, 240, y+13+float64(i)*22, 11, cWhite, alCenter)
@@ -611,11 +644,12 @@ func (a *App) drawResult(c *Canvas) {
 	c.Text(title, 240, 62, 26, col, alCenter)
 	for p := 0; p < 2; p++ {
 		happy := r.Win == p || r.Win == 2
-		y := 98.0
+		y := 106.0
 		if happy {
 			y -= math.Abs(math.Sin(float64(a.t)/10+float64(p))) * 8
 		}
-		c.Hero(p, 96+float64(p)*288, y, HeroPose{Air: happy, KO: r.Win == -1 || r.Win == 1-p})
+		c.Glow(96+float64(p)*288, y-14, 60, cP[p], 0.35)
+		c.Hero(p, 96+float64(p)*288, y, HeroPose{Air: happy, Face: 1 - 2*float64(p), KO: r.Win == -1 || r.Win == 1-p, Scale: 1.7})
 	}
 	y := 92.0
 	for _, l := range r.Lines {
@@ -641,7 +675,7 @@ func (a *App) drawResult(c *Canvas) {
 }
 
 func (a *App) drawSettings(c *Canvas) {
-	a.backdrop(c)
+	a.backdrop(c, 0.78)
 	c.Text(T("ตั้งค่า", "Settings"), 240, 26, 20, cGold, alCenter)
 	onoff := func(b bool) string {
 		if b {
@@ -676,9 +710,9 @@ func (a *App) drawSettings(c *Canvas) {
 	}
 	for i, r := range rows {
 		y := 38 + float64(i)*21
-		fill, edge := rgb(0x3b3350), rgb(0x5a4d80)
+		fill, edge := rgb(0x44366e), rgb(0x7a68b0)
 		if a.item == i {
-			fill, edge = rgb(0x5b3a7d), cGold
+			fill, edge = rgb(0xa04cb8), cGold
 		}
 		c.Panel(60, y, 360, 19, fill, edge)
 		c.Text(r[0], 72, y+13, 11, cWhite, alLeft)
@@ -688,19 +722,13 @@ func (a *App) drawSettings(c *Canvas) {
 			if i == seSound {
 				v = cfg.Sound
 			}
-			for k := 0; k < 10; k++ {
-				col := rgb(0x241d38)
-				if k < v {
-					col = cGold
-				}
-				c.Rect(308+float64(k)*10, y+5, 8, 9, col)
-			}
+			meter(c, 306, y+5, 102, 9, float64(v)/10, rgb(0xffe080), rgb(0xf0a030))
 		}
 	}
 	if a.binding {
 		a.dim(c, 0.8)
 		names := [kCount]string{T("ขึ้น", "Up"), T("ลง", "Down"), T("ซ้าย", "Left"), T("ขวา", "Right"), T("ปุ่ม A", "Button A"), T("ปุ่ม B", "Button B")}
-		c.Hero(a.bindP, 240, 90, HeroPose{})
+		c.Hero(a.bindP, 240, 94, HeroPose{Scale: 1.5})
 		c.Text(fmt.Sprintf(T("ผู้เล่น %d กดปุ่มที่จะใช้เป็น", "Player %d, press the key for"), a.bindP+1), 240, 116, 13, cWhite, alCenter)
 		c.Text(names[a.bindK], 240, 146, 24, cGold, alCenter)
 		c.Text(T("Esc = หยุดตั้งปุ่ม", "Esc = stop"), 240, 172, 10, pal['l'], alCenter)
@@ -710,18 +738,15 @@ func (a *App) drawSettings(c *Canvas) {
 	c.Text(pads, 240, 256, 9, cWhite, alCenter)
 }
 
-// hudHero ช่องสถานะผู้เล่นมุมจอ ใช้ร่วมกันหลายเกม
-func hudHero(c *Canvas, p int, txt string) {
-	x := 14 + float64(p)*452
-	cx, cy := c.CX, c.CY
-	c.Cam(0, 0)
-	c.Hero(p, x, 18, HeroPose{})
-	c.CX, c.CY = cx, cy
-	if p == 1 {
-		c.Text(txt, x-12, 15, 10, cP[p], alRight)
-		return
+// meter หลอดค่าพลัง v อยู่ระหว่าง 0 ถึง 1
+func meter(c *Canvas, x, y, w, h, v float64, top, bot color.RGBA) {
+	c.Box(x-1.4, y-1.4, w+2.8, h+2.8, h/2+1.4, rgb(0x120c24), rgb(0x2c2048), 0.8, alpha(cWhite, 0.55), 0)
+	v = clamp(v, 0, 1)
+	if v > 0.01 {
+		vw := math.Max(h, w*v)
+		c.Box(x, y, vw, h, h/2, top, bot, 0, cInk, 0)
+		c.Box(x+2, y+1, vw-4, h*0.34, h*0.17, alpha(cWhite, 0.7), alpha(cWhite, 0.2), 0, cInk, 0)
 	}
-	c.Text(txt, x+12, 15, 10, cP[p], alLeft)
 }
 
 // banner ข้อความใหญ่กลางจอพร้อมแถบมืด
@@ -731,9 +756,17 @@ func banner(c *Canvas, big, small string) {
 	}
 	c.Flush()
 	c.Cam(0, 0)
-	c.Rect(0, 106, W, 58, alpha(rgb(0x0e0b16), 0.72))
-	c.Text(big, 240, 138, 24, cGold, alCenter)
+	c.ShX, c.ShY = 0, 0
+	w := math.Min(W-24, math.Max(c.TextW(big, 25), c.TextW(small, 11))+56)
+	x, h := (W-w)/2, 58.0
+	if small == "" {
+		h = 46
+	}
+	c.Box(x, 107, w, h, 14, alpha(cInk, 0.7), alpha(cInk, 0.7), 0, cInk, 12)
+	c.Box(x, 104, w, h, 14, alpha(rgb(0x5a3c8c), 0.93), alpha(rgb(0x241848), 0.95), 1.8, cGold, 0)
+	c.Box(x+6, 107, w-12, 14, 8, alpha(cWhite, 0.18), alpha(cWhite, 0.02), 0, cInk, 0)
+	c.Text(big, 240, 136, 25, cGold, alCenter)
 	if small != "" {
-		c.Text(small, 240, 155, 11, cWhite, alCenter)
+		c.Text(small, 240, 153, 11, cWhite, alCenter)
 	}
 }
