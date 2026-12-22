@@ -1,0 +1,54 @@
+package main
+
+// รายชื่อตลับ เพิ่มเกมใหม่ให้เติมต่อท้ายที่นี่
+var carts = []Cart{
+	{
+		ID: "tank", Name: [2]string{"รถถังพิทักษ์สวน", "Orchard Tanks"},
+		Tag:  [2]string{"ขับรถถังปกป้องราชาทุเรียนจากกองทัพแมลง", "Guard the Durian King from an army of bugs"},
+		A:    [2]string{"ยิง (กดค้างได้)", "Fire (hold to repeat)"},
+		B:    [2]string{"วางกับระเบิดหนาม", "Drop a thorn mine"},
+		How:  [][2]string{{"ลังผลไม้ยิงแตกได้ หินยิงไม่แตก กระสุนข้ามน้ำได้แต่รถข้ามไม่ได้", "Crates break, rock doesn't. Shells cross water, tanks can't."}, {"แมลงที่มีกรอบทองกะพริบจะทิ้งของช่วยไว้ให้", "Bugs with a flashing gold frame drop power-ups."}},
+		Body: rgb(0x58b368), Edge: rgb(0xa5dd7a), Label: tankLabel, Tune: "tank", New: newTank,
+		Modes: []Mode{
+			{[2]string{"ช่วยกันป้องกัน", "Defend together"}, [2]string{"8 ด่าน คนละ 4 ชีวิต ยืมชีวิตเพื่อนได้ แพ้แล้วลองด่านเดิมใหม่ได้ 3 ครั้ง", "8 stages, 4 lives each, share lives, 3 retries"}},
+			{[2]string{"ดวลกันเอง", "Duel"}, [2]string{"ยิงโดนอีกฝ่ายครบ 5 ครั้งก่อนชนะ", "First to 5 hits wins"}},
+		},
+	},
+	{
+		ID: "hop", Name: [2]string{"เงาะกับมังคุดผจญภัย", "Rambutan & Mangosteen"},
+		Tag:  [2]string{"วิ่ง กระโดด เหยียบแมลง แล้วไปตีระฆังปลายทาง", "Run, jump, stomp bugs and ring the bell at the end"},
+		A:    [2]string{"กระโดด (กดค้างกระโดดสูง)", "Jump (hold to go higher)"},
+		B:    [2]string{"พุ่ง ชนลังไม้และแมลงให้กระจาย", "Dash through crates and bugs"},
+		How:  [][2]string{{"ยืนบนหัวเพื่อนแล้วกระโดด จะขึ้นที่สูงกว่าปกติได้", "Stand on your friend's head to jump higher."}, {"หมดหัวใจแล้วกลับมาได้ที่โคมถัดไป", "Out of hearts? You return at the next lantern."}},
+		Body: rgb(0xe5484d), Edge: rgb(0xf58fb5), Label: hopLabel, Tune: "hop", New: newHop,
+		Modes: []Mode{
+			{[2]string{"ผจญภัยด้วยกัน", "Adventure together"}, [2]string{"5 ด่าน คนละ 3 หัวใจ เริ่มใหม่ได้ 3 ครั้ง", "5 levels, 3 hearts each, 3 continues"}},
+			{[2]string{"แข่งเก็บหิ่งห้อย", "Firefly race"}, [2]string{"ด่านเดียวกัน แต่คะแนนใครคะแนนมัน พุ่งชนแย่งกันได้", "Same levels, separate scores, dash to steal"}},
+		},
+	},
+	{
+		ID: "boom", Name: [2]string{"ประทัดป่วนงานวัด", "Firecracker Fair"},
+		Tag:  [2]string{"วางประทัดระเบิดลัง ดักอีกฝ่ายให้จนมุม", "Blast crates and trap your rival at the temple fair"},
+		A:    [2]string{"วางประทัด", "Place a firecracker"},
+		B:    [2]string{"กระโดดข้ามหนึ่งช่อง (รอสักครู่จึงใช้ซ้ำได้)", "Hop over one tile (needs a short rest)"},
+		How:  [][2]string{{"ลังที่แตกอาจมีของช่วย: ประทัดเพิ่ม แรงขึ้น เร็วขึ้น เกราะ", "Crates may hide extra crackers, range, speed or a shield."}, {"ครบ 75 วินาที กำแพงจะเริ่มบีบเข้ามา", "After 75 seconds the walls start closing in."}},
+		Body: rgb(0xf58a3c), Edge: rgb(0xffd166), Label: boomLabel, Tune: "boom", New: newBoom,
+		Modes: []Mode{
+			{[2]string{"ดวล 2 คน", "Duel"}, [2]string{"ใครชนะ 3 ยกก่อนได้แชมป์", "First to 3 rounds"}},
+			{[2]string{"ดวล 2 คน + แมลง 2 ตัว", "Duel plus 2 bugs"}, [2]string{"ต่างคนต่างสู้ มีแมลงมาร่วมป่วน", "Free for all with two computer bugs"}},
+			{[2]string{"จับคู่สู้แมลง", "Team up against the bugs"}, [2]string{"สองคนทีมเดียวกัน แต่ประทัดเพื่อนก็โดนนะ", "Same team, but a friend's blast still hurts"}},
+		},
+	},
+	{
+		ID: "kite", Name: [2]string{"ฝูงบินว่าว", "Kite Squadron"},
+		Tag:  [2]string{"ขี่ว่าวจุฬากับปักเป้า ลุยฝูงแมลงและหัวหน้าด่าน", "Ride two Thai kites against swarms and bosses"},
+		A:    [2]string{"ยิง (กดค้างได้)", "Fire (hold to repeat)"},
+		B:    [2]string{"ขึงสายป่านคมระหว่างว่าวสองตัว", "Stretch a cutting string between the kites"},
+		How:  [][2]string{{"สายป่านตัดได้ทั้งแมลงและกระสุน ขยับให้พาดผ่านศัตรู", "The string cuts bugs and bullets. Sweep it across them."}, {"ยิงโคมลอยเพื่อเอาของช่วย", "Shoot floating lanterns for power-ups."}},
+		Body: rgb(0xa35bd0), Edge: rgb(0xf58fb5), Label: kiteLabel, Tune: "kite", New: newKite,
+		Modes: []Mode{
+			{[2]string{"บินคู่กัน", "Fly together"}, [2]string{"3 ด่าน 3 หัวหน้าด่าน คนละ 3 ชีวิต ยืมกันได้", "3 stages, 3 bosses, 3 lives each, lives can be shared"}},
+			{[2]string{"แข่งเก็บแต้ม", "Score race"}, [2]string{"ด่านเดียวกัน จบแล้วใครแต้มมากกว่าชนะ", "Same stages, highest score wins"}},
+		},
+	},
+}
