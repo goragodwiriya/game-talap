@@ -150,6 +150,7 @@ type tankGame struct {
 	done   *Result
 	retry  int
 	blinkB int
+	alone  bool // เล่นคนเดียว ผู้เล่น 2 ไม่ลงสนาม
 }
 
 var tkMaps = []string{
@@ -337,7 +338,17 @@ func newTank(mode int, seed uint64) Game {
 	return g
 }
 
+// Alone เล่นคนเดียว ให้ชีวิตเพิ่มและลดจำนวนแมลง
+func (g *tankGame) Alone() {
+	g.alone = true
+	g.lives = [2]int{6, 0}
+	g.load()
+}
+
 func (g *tankGame) load() {
+	if g.alone {
+		g.pl[1].out, g.lives[1] = true, 0
+	}
 	src := tkMaps[g.stage%len(tkMaps)]
 	if g.duel {
 		src = tkDuelMaps[g.stage%len(tkDuelMaps)]
@@ -373,6 +384,9 @@ func (g *tankGame) load() {
 		g.base = tkBase
 		g.ring()
 		n := 7 + g.stage*2
+		if g.alone {
+			n = n * 3 / 4
+		}
 		for i := 0; i < n; i++ {
 			k := 2
 			v := g.r.N(100)
@@ -557,7 +571,7 @@ func (g *tankGame) Step(in [2]Pad) {
 				return
 			}
 			for p := range g.pl { // เริ่มด่านใหม่ คนที่ออกไปแล้วได้กลับมาหนึ่งชีวิต
-				if g.pl[p].out {
+				if g.pl[p].out && !(g.alone && p == 1) {
 					g.pl[p] = tank{kind: p, mines: 2, level: 1}
 					g.lives[p] = 1
 				}
@@ -631,7 +645,7 @@ func (g *tankGame) Done() *Result { return g.done }
 func (g *tankGame) stepPlayer(p int, in Pad) {
 	t := &g.pl[p]
 	if t.out {
-		if in.Hit[kA] && g.lives[1-p] > 1 { // ยืมชีวิตจากเพื่อน
+		if in.Hit[kA] && g.lives[1-p] > 1 && !g.alone { // ยืมชีวิตจากเพื่อน
 			g.lives[1-p]--
 			g.lives[p] = 1
 			t.out = false
@@ -693,6 +707,9 @@ func (g *tankGame) stepEnemies() {
 	}
 	g.next--
 	limit := min(3+g.stage/2, 6)
+	if g.alone {
+		limit--
+	}
 	if g.next <= 0 && len(g.queue) > 0 && len(g.en) < limit {
 		s := g.spawns[g.r.N(len(g.spawns))]
 		x, y := (float64(s[0])+0.5)*tkS, (float64(s[1])+0.5)*tkS

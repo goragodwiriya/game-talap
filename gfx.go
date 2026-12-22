@@ -84,6 +84,7 @@ type Canvas struct {
 	rr        *ebiten.Shader
 	back      *ebiten.Image
 	lite      bool // เครื่องวาดไม่ทัน ลดแสงกับความละเอียดฉากหลัง
+	who       int  // จำนวนคนเล่นตอนนี้ plDuo plSolo plCPU ใช้เลือกป้ายที่จะวาด
 	quiet     bool // หน้าสรุปผลเปิดอยู่ ไม่ต้องวาดป้ายกลางจอซ้อน
 }
 

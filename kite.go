@@ -77,6 +77,7 @@ type kiteGame struct {
 	shake int
 	win   int
 	done  *Result
+	alone bool
 }
 
 const kiteStages = 3
@@ -91,11 +92,22 @@ func newKite(mode int, seed uint64) Game {
 	return g
 }
 
+// Alone เล่นคนเดียว ให้ชีวิตเพิ่มและหัวหน้าด่านอึดน้อยลง
+func (g *kiteGame) Alone() {
+	g.alone = true
+	g.pl[0].lives = 5
+	g.load()
+}
+
 func (g *kiteGame) load() {
 	g.sh, g.en, g.it, g.boss = nil, nil, nil, nil
 	g.state, g.st, g.t = 0, 0, 0
 	for p := range g.pl {
 		q := &g.pl[p]
+		if g.alone && p == 1 {
+			q.out, q.lives = true, 0
+			continue
+		}
 		if q.out {
 			q.out, q.lives, q.level = false, 1, 1
 		}
@@ -356,6 +368,9 @@ func (g *kiteGame) spawn() {
 	}
 	if k == 0 && len(g.en) == 0 && g.boss == nil {
 		hp := []int{190, 260, 340}[g.stage]
+		if g.alone {
+			hp = hp * 6 / 10
+		}
 		g.boss = &kBoss{kind: g.stage, x: W + 50, y: 130, hp: hp, mx: hp}
 		play("warn")
 	}
@@ -479,7 +494,9 @@ func (g *kiteGame) hitBoss(dmg, by int) {
 	if b.hp <= 0 {
 		b.dying = 1
 		g.pl[0].score += 150
-		g.pl[1].score += 150
+		if !g.alone {
+			g.pl[1].score += 150
+		}
 		for i := range g.sh { // ห้ามตัดสไลซ์ตรงนี้ เพราะอาจกำลังวนกระสุนอยู่
 			g.sh[i].dead = true
 		}

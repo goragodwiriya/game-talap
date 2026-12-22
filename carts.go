@@ -10,8 +10,8 @@ var carts = []Cart{
 		How:  [][2]string{{"ลังผลไม้ยิงแตกได้ หินยิงไม่แตก กระสุนข้ามน้ำได้แต่รถข้ามไม่ได้", "Crates break, rock doesn't. Shells cross water, tanks can't."}, {"แมลงที่มีกรอบทองกะพริบจะทิ้งของช่วยไว้ให้", "Bugs with a flashing gold frame drop power-ups."}},
 		Body: rgb(0x58b368), Edge: rgb(0xa5dd7a), Label: tankLabel, Tune: "tank", New: newTank, Warm: func() { tankWarm(0) },
 		Modes: []Mode{
-			{[2]string{"ช่วยกันป้องกัน", "Defend together"}, [2]string{"8 ด่าน คนละ 4 ชีวิต ยืมชีวิตเพื่อนได้ แพ้แล้วลองด่านเดิมใหม่ได้ 3 ครั้ง", "8 stages, 4 lives each, share lives, 3 retries"}},
-			{[2]string{"ดวลกันเอง", "Duel"}, [2]string{"ยิงโดนอีกฝ่ายครบ 5 ครั้งก่อนชนะ", "First to 5 hits wins"}},
+			{[2]string{"ช่วยกันป้องกัน", "Defend together"}, [2]string{"8 ด่าน คนละ 4 ชีวิต ยืมชีวิตเพื่อนได้ แพ้แล้วลองด่านเดิมใหม่ได้ 3 ครั้ง", "8 stages, 4 lives each, share lives, 3 retries"}, false},
+			{[2]string{"ดวลกันเอง", "Duel"}, [2]string{"ยิงโดนอีกฝ่ายครบ 5 ครั้งก่อนชนะ", "First to 5 hits wins"}, true},
 		},
 	},
 	{
@@ -22,8 +22,8 @@ var carts = []Cart{
 		How:  [][2]string{{"ยืนบนหัวเพื่อนแล้วกระโดด จะขึ้นที่สูงกว่าปกติได้", "Stand on your friend's head to jump higher."}, {"หมดหัวใจแล้วกลับมาได้ที่โคมถัดไป", "Out of hearts? You return at the next lantern."}},
 		Body: rgb(0xe5484d), Edge: rgb(0xf58fb5), Label: hopLabel, Tune: "hop", New: newHop,
 		Modes: []Mode{
-			{[2]string{"ผจญภัยด้วยกัน", "Adventure together"}, [2]string{"5 ด่าน คนละ 3 หัวใจ เริ่มใหม่ได้ 3 ครั้ง", "5 levels, 3 hearts each, 3 continues"}},
-			{[2]string{"แข่งเก็บหิ่งห้อย", "Firefly race"}, [2]string{"ด่านเดียวกัน แต่คะแนนใครคะแนนมัน พุ่งชนแย่งกันได้", "Same levels, separate scores, dash to steal"}},
+			{[2]string{"ผจญภัยด้วยกัน", "Adventure together"}, [2]string{"5 ด่าน คนละ 3 หัวใจ เริ่มใหม่ได้ 3 ครั้ง", "5 levels, 3 hearts each, 3 continues"}, false},
+			{[2]string{"แข่งเก็บหิ่งห้อย", "Firefly race"}, [2]string{"ด่านเดียวกัน แต่คะแนนใครคะแนนมัน พุ่งชนแย่งกันได้", "Same levels, separate scores, dash to steal"}, true},
 		},
 	},
 	{
@@ -34,9 +34,9 @@ var carts = []Cart{
 		How:  [][2]string{{"ลังที่แตกอาจมีของช่วย: ประทัดเพิ่ม แรงขึ้น เร็วขึ้น เกราะ", "Crates may hide extra crackers, range, speed or a shield."}, {"ครบ 75 วินาที กำแพงจะเริ่มบีบเข้ามา", "After 75 seconds the walls start closing in."}},
 		Body: rgb(0xf58a3c), Edge: rgb(0xffd166), Label: boomLabel, Tune: "boom", New: newBoom, Warm: func() { prewarm("fair") },
 		Modes: []Mode{
-			{[2]string{"ดวล 2 คน", "Duel"}, [2]string{"ใครชนะ 3 ยกก่อนได้แชมป์", "First to 3 rounds"}},
-			{[2]string{"ดวล 2 คน + แมลง 2 ตัว", "Duel plus 2 bugs"}, [2]string{"ต่างคนต่างสู้ มีแมลงมาร่วมป่วน", "Free for all with two computer bugs"}},
-			{[2]string{"จับคู่สู้แมลง", "Team up against the bugs"}, [2]string{"สองคนทีมเดียวกัน แต่ประทัดเพื่อนก็โดนนะ", "Same team, but a friend's blast still hurts"}},
+			{[2]string{"ดวลตัวต่อตัว", "Duel"}, [2]string{"ใครชนะ 3 ยกก่อนได้แชมป์", "First to 3 rounds"}, true},
+			{[2]string{"ดวลรวมแมลง 2 ตัว", "Free for all with 2 bugs"}, [2]string{"ต่างคนต่างสู้ มีแมลงมาร่วมป่วน", "Everyone for themselves, two bugs join in"}, false},
+			{[2]string{"รวมทีมสู้แมลง", "Team up against the bugs"}, [2]string{"สู้กับทีมแมลงสองตัว ประทัดเพื่อนก็โดนนะ", "Beat the two bugs. A friend's blast still hurts"}, false},
 		},
 	},
 	{
@@ -47,8 +47,8 @@ var carts = []Cart{
 		How:  [][2]string{{"สายป่านตัดได้ทั้งแมลงและกระสุน ขยับให้พาดผ่านศัตรู", "The string cuts bugs and bullets. Sweep it across them."}, {"ยิงโคมลอยเพื่อเอาของช่วย", "Shoot floating lanterns for power-ups."}},
 		Body: rgb(0xa35bd0), Edge: rgb(0xf58fb5), Label: kiteLabel, Tune: "kite", New: newKite, Warm: func() { prewarm(bgNames(5)...) },
 		Modes: []Mode{
-			{[2]string{"บินคู่กัน", "Fly together"}, [2]string{"3 ด่าน 3 หัวหน้าด่าน คนละ 3 ชีวิต ยืมกันได้", "3 stages, 3 bosses, 3 lives each, lives can be shared"}},
-			{[2]string{"แข่งเก็บแต้ม", "Score race"}, [2]string{"ด่านเดียวกัน จบแล้วใครแต้มมากกว่าชนะ", "Same stages, highest score wins"}},
+			{[2]string{"บินคู่กัน", "Fly together"}, [2]string{"3 ด่าน 3 หัวหน้าด่าน คนละ 3 ชีวิต ยืมกันได้", "3 stages, 3 bosses, 3 lives each, lives can be shared"}, false},
+			{[2]string{"แข่งเก็บแต้ม", "Score race"}, [2]string{"ด่านเดียวกัน จบแล้วใครแต้มมากกว่าชนะ", "Same stages, highest score wins"}, true},
 		},
 	},
 }
