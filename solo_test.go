@@ -95,3 +95,60 @@ func TestSoloEnds(t *testing.T) {
 	}
 	t.Logf("ชนะ รถถัง ว่าว ประทัด %v จาก 10 เวลาเฉลี่ย %v", win, [3]int{n[0] / 10, n[1] / 10, n[2] / 10})
 }
+
+func TestSnakeBots(t *testing.T) {
+	for mode := 0; mode < 3; mode++ { // 0 ช่วยกัน 1 ดวล 2 คนเดียว
+		var res [5]int
+		dur, stage := 0, 0
+		for seed := uint64(1); seed <= 8; seed++ {
+			g := newSnake(mode%2, seed*991).(*snakeGame)
+			if mode == 2 {
+				g.Alone()
+			}
+			a, b := newCPU(2, 1), newCPU(int(seed)%3, 2)
+			i := 0
+			for ; i < 60*1800 && g.Done() == nil; i++ {
+				g.Step([2]Pad{g.think(a, 0), g.think(b, 1)})
+			}
+			if g.Done() == nil {
+				t.Fatalf("โหมด %d เมล็ด %d ไม่จบ ด่าน %d ได้ %d/%d", mode, seed, g.stage, g.got, g.goal)
+			}
+			res[g.Done().Win+1]++
+			dur += i / 60
+			stage += g.stage
+		}
+		t.Logf("โหมด %d ผล(แพ้,P1,P2,ร่วม,เสมอ) %v เฉลี่ย %d วินาที ด่าน %d", mode, res, dur/8, stage/8)
+	}
+}
+
+func TestSnakeMaps(t *testing.T) {
+	for n := range snMaps {
+		m := snMap(n)
+		free := 0
+		var s [2]int
+		for y := range m {
+			for x := range m[y] {
+				if m[y][x] != '#' {
+					free++
+					s = [2]int{x, y}
+				}
+			}
+		}
+		seen := map[[2]int]bool{s: true}
+		q := [][2]int{s}
+		for len(q) > 0 {
+			c := q[0]
+			q = q[1:]
+			for _, d := range dirs {
+				k := [2]int{c[0] + int(d[0]), c[1] + int(d[1])}
+				if k[0] >= 0 && k[1] >= 0 && k[0] < snW && k[1] < snH && m[k[1]][k[0]] != '#' && !seen[k] {
+					seen[k] = true
+					q = append(q, k)
+				}
+			}
+		}
+		if len(seen) != free {
+			t.Errorf("สนาม %d มีที่ว่างเข้าไม่ถึง %d ช่อง", n+1, free-len(seen))
+		}
+	}
+}

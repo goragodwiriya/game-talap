@@ -141,7 +141,26 @@ func (a *App) music(k string) {
 	}
 }
 
+// focus ตลับที่กำลังชี้ หรือใบล่าสุดถ้าอยู่ที่ปุ่มด้านล่าง
+func (a *App) focus() int {
+	if a.item < len(carts) {
+		return a.item
+	}
+	return a.sel
+}
+
+// slide เลื่อนแถวตลับให้ใบที่ชี้อยู่เห็นเต็มใบ
+func (a *App) slide() {
+	f, n := float64(a.focus()), float64(len(carts))
+	to := clamp(clamp(a.scroll, f-3, f), 0, math.Max(0, n-4))
+	if abs(a.scroll-to) < 0.002 {
+		a.scroll = to
+	}
+	a.scroll += (to - a.scroll) * 0.22
+}
+
 func (a *App) upMenu() error {
+	defer a.slide()
 	a.music("menu")
 	n := len(carts)
 	total := n + 2 // เกมทั้งหมด + ตั้งค่า + ออก
@@ -253,6 +272,9 @@ func (a *App) start() {
 	a.goTo(scPlay)
 }
 
+// autoplay ให้เครื่องเล่นแทนผู้เล่น 1 ใช้ตอนถ่ายภาพทดสอบเท่านั้น
+var autoplay func(g Game, in *[2]Pad, who int)
+
 type tuner interface{ Tune() string }
 
 func (a *App) upPlay() {
@@ -272,6 +294,9 @@ func (a *App) upPlay() {
 	}
 	if a.cpu != nil {
 		in[1] = a.game.(Botter).Bot(a.cpu)
+	}
+	if autoplay != nil {
+		autoplay(a.game, &in, a.c.who)
 	}
 	a.game.Step(in)
 	if r := a.game.Done(); r != nil {
@@ -573,17 +598,8 @@ func (a *App) drawMenu(c *Canvas) {
 	c.Text(T("เสียบตลับ แล้วเล่นคนเดียว เล่นกับเครื่อง หรือชวนเพื่อนมานั่งข้างๆ", "Pick a cartridge and play solo, with the computer or with a friend"), 240, 61, 10, cWhite, alCenter)
 	n := len(carts)
 	const step = 112.0
-	foc := a.item
-	if foc >= n {
-		foc = a.sel
-	}
+	foc := a.focus()
 	view := math.Min(4, float64(n)) // จำนวนตลับที่เห็นเต็มใบพร้อมกัน
-	to := clamp(a.scroll, float64(foc)-view+1, float64(foc))
-	to = clamp(to, 0, float64(n)-view)
-	if a.t < 5 || abs(a.scroll-to) < 0.002 {
-		a.scroll = to
-	}
-	a.scroll += (to - a.scroll) * 0.22
 	x0 := (W - (view*step - 12)) / 2
 	for i := range carts {
 		x := x0 + (float64(i)-a.scroll)*step
@@ -603,11 +619,11 @@ func (a *App) drawMenu(c *Canvas) {
 			if i == foc {
 				cl = cGold
 			}
-			c.Disc(240+(float64(i)-float64(n-1)/2)*9, 197, 2.2, cl)
+			c.Disc(240+(float64(i)-float64(n-1)/2)*9, 196, 2.2, cl)
 		}
 	}
 	if a.item < n {
-		c.Text(tt(carts[a.item].Tag), 240, 209, 11, cWhite, alCenter)
+		c.Text(tt(carts[a.item].Tag), 240, 211, 11, cWhite, alCenter)
 	}
 	for k, s := range []string{T("ตั้งค่า", "Settings"), T("ออก", "Quit")} {
 		x := 196 + float64(k)*88

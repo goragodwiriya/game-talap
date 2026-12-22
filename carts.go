@@ -51,4 +51,16 @@ var carts = []Cart{
 			{[2]string{"แข่งเก็บแต้ม", "Score race"}, [2]string{"ด่านเดียวกัน จบแล้วใครแต้มมากกว่าชนะ", "Same stages, highest score wins"}, true},
 		},
 	},
+	{
+		ID: "snake", Name: [2]string{"นาคน้อยกินผลไม้", "Little Nagas"},
+		Tag:  [2]string{"เลื้อยเก็บผลไม้ให้ตัวยาว แต่อย่าชนอะไรเข้า", "Slither, eat fruit, grow long and never crash"},
+		A:    [2]string{"เร่งความเร็ว", "Speed up"},
+		B:    [2]string{"พ่นไฟ (เสียหางหนึ่งข้อ)", "Breathe fire (costs one tail link)"},
+		How:  [][2]string{{"ไฟเผาลังกับแมลงได้ ตอนดวลใช้ตัดหางอีกฝ่ายได้", "Fire burns crates and bugs. In a duel it cuts tails."}, {"ผลสีทองเติมแรงเร่งเต็ม และได้แต้มมากกว่า", "Golden fruit refills your speed and scores more."}},
+		Body: rgb(0x2fa88c), Edge: rgb(0x9cf0c8), Label: snakeLabel, Tune: "snake", New: newSnake, Warm: func() { prewarm("snfloor0", "snfloor1", "snfloor2") },
+		Modes: []Mode{
+			{[2]string{"ช่วยกันกิน", "Feast together"}, [2]string{"8 ด่าน ใช้หัวใจร่วมกัน 5 ดวง เก็บผลไม้ให้ครบ", "8 stages, 5 shared hearts, eat enough fruit"}, false},
+			{[2]string{"ดวลหาง", "Tail duel"}, [2]string{"ใครชนก่อนแพ้ ชนะ 3 ยกก่อนได้แชมป์", "Crash and lose. First to 3 rounds"}, true},
+		},
+	},
 }
