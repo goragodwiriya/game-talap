@@ -11,8 +11,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 )
 
-// ภาพทุกเกมวาดลงผืน 480x270 แบบพิกเซล แล้วขยายเต็มหน้าต่าง
-// ส่วนตัวหนังสือวาดที่ความละเอียดจริงของจอ ภาษาไทยจึงคมทุกขนาด
+// ทุกเกมคิดพิกัดเป็นผืน 480x270 แต่วาดที่ความละเอียดจริงของจอ ภาพและตัวหนังสือจึงคมทุกขนาด
 const (
 	W = 480
 	H = 270
@@ -38,7 +37,7 @@ func alpha(c color.RGBA, a float64) color.RGBA {
 	return color.RGBA{f(c.R), f(c.G), f(c.B), f(c.A)}
 }
 
-// จานสีเดียวใช้ทุกเกม ตัวอักษรคือรหัสสีในสไปรต์
+// จานสีเดียวใช้ทุกเกม
 var pal = map[byte]color.RGBA{
 	'k': rgb(0x1b1726), 'w': rgb(0xfbf5ea), 'g': rgb(0x8a8699), 'G': rgb(0x56526b), 'l': rgb(0xc9c6d4),
 	'r': rgb(0xe5484d), 'R': rgb(0x9c2740), 'o': rgb(0xf58a3c), 'y': rgb(0xffd166), 'Y': rgb(0xd99a2b),
@@ -69,51 +68,138 @@ type textOp struct {
 	shadow bool
 }
 
+// Canvas วาดตรงที่ความละเอียดจริงของจอ พิกัดทุกอย่างเป็นหน่วยเกม 480x270
 type Canvas struct {
-	px, scr   *ebiten.Image
+	scr       *ebiten.Image // เฉพาะพื้นที่เกม ไม่รวมแถบดำ
 	scale     float64
 	ox, oy    float64
 	texts     []textOp
 	CX, CY    float64 // กล้อง
+	Z         float64 // ซูม
 	ShX, ShY  float64 // จอสั่น
 	white     *ebiten.Image
-	discs     map[int]*ebiten.Image
+	glow, bar *ebiten.Image
+	dot       *ebiten.Image
 	faceCache map[int]*text.GoTextFace
+	rr        *ebiten.Shader
+	back      *ebiten.Image
+	lite      bool // เครื่องวาดไม่ทัน ลดแสงกับความละเอียดฉากหลัง
 	quiet     bool // หน้าสรุปผลเปิดอยู่ ไม่ต้องวาดป้ายกลางจอซ้อน
 }
+
+// rrShader กล่องมุมมน ไล่สี มีขอบ หรือเบลอเป็นเงา
+var rrShader = []byte(`//kage:unit pixels
+package main
+
+var Pos vec2
+var Half vec2
+var Rad float
+var Bw float
+var Soft float
+var Top vec4
+var Bot vec4
+var Edge vec4
+
+func Fragment(dst vec4, src vec2, col vec4) vec4 {
+	p := dst.xy - imageDstOrigin() - Pos
+	q := abs(p) - Half + vec2(Rad)
+	d := length(max(q, vec2(0))) + min(max(q.x, q.y), 0) - Rad
+	t := clamp((p.y+Half.y)/(2*Half.y), 0, 1)
+	c := mix(Top, Bot, t)
+	if Bw > 0 {
+		e := Edge * mix(1.18, 0.82, t)
+		e.a = Edge.a
+		c = mix(c, e, clamp(d+Bw+0.5, 0, 1))
+	}
+	if Soft > 0 {
+		a := clamp(0.5-d/Soft, 0, 1)
+		return c * (a * a)
+	}
+	return c * clamp(0.5-d, 0, 1)
+}
+`)
 
 func NewCanvas() *Canvas {
 	w := ebiten.NewImage(3, 3)
 	w.Fill(color.White)
-	return &Canvas{px: ebiten.NewImage(W, H), white: w.SubImage(image.Rect(1, 1, 2, 2)).(*ebiten.Image),
-		discs: map[int]*ebiten.Image{}, faceCache: map[int]*text.GoTextFace{}}
+	c := &Canvas{white: w.SubImage(image.Rect(1, 1, 2, 2)).(*ebiten.Image), faceCache: map[int]*text.GoTextFace{}, Z: 1}
+	const n = 128
+	mk := func(w, h int, f func(x, y float64) float64) *ebiten.Image {
+		pix := make([]byte, w*h*4)
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				v := uint8(clamp(f((float64(x)+0.5)/float64(w)*2-1, (float64(y)+0.5)/float64(h)*2-1), 0, 1) * 255)
+				for k := 0; k < 4; k++ {
+					pix[(y*w+x)*4+k] = v
+				}
+			}
+		}
+		im := ebiten.NewImage(w, h)
+		im.WritePixels(pix)
+		return im
+	}
+	c.glow = mk(n, n, func(x, y float64) float64 { v := math.Max(0, 1-math.Hypot(x, y)); return v * v })
+	c.dot = mk(n, n, func(x, y float64) float64 { return (1 - 0.03 - math.Hypot(x, y)) * 64 })
+	c.bar = mk(8, 64, func(x, y float64) float64 { return (0.9 - math.Abs(y)) * 12 })
+	var err error
+	if c.rr, err = ebiten.NewShader(rrShader); err != nil {
+		panic(err)
+	}
+	return c
 }
 
 func (c *Canvas) Begin(scr *ebiten.Image) {
 	b := scr.Bounds()
-	c.scr = scr
 	c.scale = math.Min(float64(b.Dx())/W, float64(b.Dy())/H)
 	c.ox = math.Floor((float64(b.Dx()) - W*c.scale) / 2)
 	c.oy = math.Floor((float64(b.Dy()) - H*c.scale) / 2)
+	c.scr = scr.SubImage(image.Rect(int(c.ox), int(c.oy), int(math.Ceil(c.ox+W*c.scale)), int(math.Ceil(c.oy+H*c.scale)))).(*ebiten.Image)
 	c.texts = c.texts[:0]
-	c.px.Clear()
 	c.Cam(0, 0)
 	c.ShX, c.ShY = 0, 0
 }
 
-func (c *Canvas) Cam(x, y float64) { c.CX, c.CY = math.Round(x), math.Round(y) }
+func (c *Canvas) Cam(x, y float64) { c.CX, c.CY, c.Z = x, y, 1 }
 
-// Flush ส่งชั้นภาพที่วาดอยู่ขึ้นจอ ใช้คั่นก่อนวาดหน้าต่างทับ
+// Flush วาดตัวหนังสือที่ค้างอยู่ ใช้คั่นก่อนวาดหน้าต่างทับ
 func (c *Canvas) Flush() {
-	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterPixelated}
-	op.GeoM.Scale(c.scale, c.scale)
-	op.GeoM.Translate(c.ox, c.oy)
-	c.scr.DrawImage(c.px, op)
 	for _, t := range c.texts {
 		c.drawText(t)
 	}
 	c.texts = c.texts[:0]
-	c.px.Clear()
+}
+
+// Back วาดฉากหลังลงผืนที่ละเอียดน้อยกว่าจอ แล้วขยายมาวางทีเดียว
+// ฉากไกลเป็นภาพนุ่มอยู่แล้วจึงไม่เห็นความต่าง แต่การ์ดจอทำงานน้อยลงมาก
+func (c *Canvas) Back(f func()) {
+	k := math.Min(c.scale, 2.7)
+	if c.lite {
+		k *= 0.5
+	}
+	w, h := int(math.Ceil(W*k)), int(math.Ceil(H*k))
+	if c.back == nil || c.back.Bounds().Dx() != w || c.back.Bounds().Dy() != h {
+		if c.back != nil {
+			c.back.Deallocate()
+		}
+		c.back = ebiten.NewImage(w, h)
+	}
+	scr, sc, ox, oy := c.scr, c.scale, c.ox, c.oy
+	c.scr, c.scale, c.ox, c.oy = c.back, k, 0, 0
+	f()
+	c.scr, c.scale, c.ox, c.oy = scr, sc, ox, oy
+	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear, Blend: ebiten.BlendCopy}
+	op.GeoM.Translate(-float64(w)/2, -float64(h)/2)
+	op.GeoM.Scale(sc/k*1.004, sc/k*1.004)
+	op.GeoM.Translate(ox+W*sc/2, oy+H*sc/2)
+	scr.DrawImage(c.back, op)
+}
+
+// Clip วาดเฉพาะในกรอบนี้ ใช้กับภาพย่อบนตลับ
+func (c *Canvas) Clip(x, y, w, h float64, f func()) {
+	old := c.scr
+	c.scr = old.SubImage(image.Rect(int(c.X(x)), int(c.Y(y)), int(math.Ceil(c.X(x+w))), int(math.Ceil(c.Y(y+h))))).(*ebiten.Image)
+	f()
+	c.scr = old
 }
 
 func (c *Canvas) face(px int) *text.GoTextFace {
@@ -147,10 +233,12 @@ func (c *Canvas) drawText(t textOp) {
 		text.Draw(c.scr, t.s, f, op)
 	}
 	if t.shadow {
-		d := math.Max(1, math.Round(c.scale*t.size/14))
-		for _, o := range [][2]float64{{-d, 0}, {d, 0}, {0, -d}, {-d, -d}, {d, -d}, {-d, d}, {d, d}, {0, 2 * d}} {
-			put(o[0], o[1], cInk)
+		d := math.Max(1, c.scale*(0.35+t.size/26))
+		for i := 0; i < 10; i++ { // ขอบมนรอบตัวอักษร
+			a := float64(i) * math.Pi / 5
+			put(math.Cos(a)*d, math.Sin(a)*d+d*0.35, cInk)
 		}
+		put(0, d*1.9, alpha(cInk, 0.6))
 	}
 	put(0, 0, t.col)
 }
@@ -169,133 +257,149 @@ func (c *Canvas) TextW(s string, size float64) float64 {
 	return w / c.scale
 }
 
-func (c *Canvas) sx(x float64) float64 { return math.Round(x-c.CX) + c.ShX }
-func (c *Canvas) sy(y float64) float64 { return math.Round(y-c.CY) + c.ShY }
+func (c *Canvas) K() float64          { return c.scale * c.Z }
+func (c *Canvas) X(x float64) float64 { return c.ox + ((x-c.CX)*c.Z+c.ShX)*c.scale }
+func (c *Canvas) Y(y float64) float64 { return c.oy + ((y-c.CY)*c.Z+c.ShY)*c.scale }
 
 func (c *Canvas) Rect(x, y, w, h float64, col color.RGBA) {
 	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Scale(math.Round(w), math.Round(h))
-	op.GeoM.Translate(c.sx(x), c.sy(y))
+	op.GeoM.Scale(w*c.K(), h*c.K())
+	op.GeoM.Translate(c.X(x), c.Y(y))
 	op.ColorScale.ScaleWithColor(col)
-	c.px.DrawImage(c.white, op)
+	c.scr.DrawImage(c.white, op)
 }
 
-func (c *Canvas) Frame(x, y, w, h float64, col color.RGBA) {
-	c.Rect(x, y, w, 1, col)
-	c.Rect(x, y+h-1, w, 1, col)
-	c.Rect(x, y, 1, h, col)
-	c.Rect(x+w-1, y, 1, h, col)
+func f4(c color.RGBA) []float32 {
+	return []float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255, float32(c.A) / 255}
 }
 
-// Panel กล่องมุมตัดแบบพิกเซล
-func (c *Canvas) Panel(x, y, w, h float64, fill, edge color.RGBA) {
-	c.Rect(x+2, y, w-4, h, edge)
-	c.Rect(x, y+2, w, h-4, edge)
-	c.Rect(x+1, y+1, w-2, h-2, edge)
-	c.Rect(x+3, y+2, w-6, h-4, fill)
-	c.Rect(x+2, y+3, w-4, h-6, fill)
-}
-
-func (c *Canvas) Disc(x, y, r float64, col color.RGBA) {
-	n := int(math.Round(r))
-	if n < 1 {
-		n = 1
+// Box กล่องมุมมนไล่สีบนลงล่าง bw คือความหนาขอบ soft คือความฟุ้ง (ใช้เป็นเงา)
+func (c *Canvas) Box(x, y, w, h, r float64, top, bot color.RGBA, bw float64, edge color.RGBA, soft float64) {
+	k := c.K()
+	pad := 2 + soft*k
+	op := &ebiten.DrawRectShaderOptions{}
+	X, Y := math.Floor(c.X(x)-pad), math.Floor(c.Y(y)-pad)
+	op.GeoM.Translate(X, Y)
+	b := c.scr.Bounds().Min
+	op.Uniforms = map[string]any{
+		"Pos":  []float32{float32(c.X(x+w/2)) - float32(b.X), float32(c.Y(y+h/2)) - float32(b.Y)},
+		"Half": []float32{float32(w * k / 2), float32(h * k / 2)}, "Rad": float32(math.Min(r, math.Min(w, h)/2) * k),
+		"Bw": float32(bw * k), "Soft": float32(soft * k), "Top": f4(top), "Bot": f4(bot), "Edge": f4(edge),
 	}
-	im := c.discs[n]
-	if im == nil {
-		d := 2*n + 1
-		src := image.NewRGBA(image.Rect(0, 0, d, d))
-		for j := 0; j < d; j++ {
-			for i := 0; i < d; i++ {
-				dx, dy := i-n, j-n
-				if dx*dx+dy*dy <= n*n+n/2 {
-					src.Set(i, j, color.White)
-				}
-			}
+	c.scr.DrawRectShader(int(w*k+2*pad)+2, int(h*k+2*pad)+2, c.rr, op)
+}
+
+func tone(c color.RGBA, k float64) color.RGBA {
+	f := func(v uint8) uint8 {
+		if k > 1 {
+			return uint8(float64(v) + (float64(c.A)-float64(v))*(k-1))
 		}
-		im = ebiten.NewImageFromImage(src)
-		c.discs[n] = im
+		return uint8(float64(v) * k)
 	}
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(c.sx(x)-float64(n), c.sy(y)-float64(n))
-	op.ColorScale.ScaleWithColor(col)
-	c.px.DrawImage(im, op)
+	return color.RGBA{f(c.R), f(c.G), f(c.B), c.A}
 }
 
-func (c *Canvas) Line(x0, y0, x1, y1 float64, col color.RGBA) {
-	n := int(math.Max(math.Abs(x1-x0), math.Abs(y1-y0))) + 1
-	for i := 0; i <= n; i++ {
-		t := float64(i) / float64(n)
-		c.Rect(x0+(x1-x0)*t, y0+(y1-y0)*t, 1, 1, col)
+// Panel แผ่นนูนมุมมนมีเงา
+func (c *Canvas) Panel(x, y, w, h float64, fill, edge color.RGBA) {
+	r := math.Min(7, h*0.42)
+	c.Box(x+0.5, y+2, w-1, h, r, alpha(cInk, 0.55), alpha(cInk, 0.55), 0, cInk, 4)
+	c.Box(x, y, w, h, r, tone(fill, 1.22), tone(fill, 0.78), 1.3, edge, 0)
+	c.Box(x+2.6, y+2, w-5.2, h*0.36, r*0.7, alpha(cWhite, 0.20), alpha(cWhite, 0.03), 0, cInk, 0)
+}
+
+func (c *Canvas) stamp(im *ebiten.Image, x, y, rx, ry, ang float64, col color.RGBA, add bool) {
+	b := im.Bounds()
+	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+	op.GeoM.Scale(2*rx*c.K()/float64(b.Dx()), 2*ry*c.K()/float64(b.Dy()))
+	op.GeoM.Rotate(ang)
+	op.GeoM.Translate(c.X(x), c.Y(y))
+	op.ColorScale.ScaleWithColor(col)
+	if add {
+		op.Blend = ebiten.BlendLighter
 	}
+	c.scr.DrawImage(im, op)
+}
+
+func (c *Canvas) Disc(x, y, r float64, col color.RGBA) { c.stamp(c.dot, x, y, r, r, 0, col, false) }
+
+// Glow แสงฟุ้งบวกทับภาพ
+func (c *Canvas) Glow(x, y, r float64, col color.RGBA, a float64) {
+	if c.lite && r*c.Z > 90 {
+		return
+	}
+	c.stamp(c.glow, x, y, r, r, 0, alpha(col, a), true)
+}
+
+// Shade เงานุ่มใต้ตัวละคร
+func (c *Canvas) Shade(x, y, rx, ry, a float64) {
+	c.stamp(c.glow, x, y, rx*1.5, ry*1.5, 0, alpha(cInk, a), false)
+}
+
+func (c *Canvas) Line(x0, y0, x1, y1, w float64, col color.RGBA) {
+	c.stamp(c.bar, (x0+x1)/2, (y0+y1)/2, math.Hypot(x1-x0, y1-y0)/2, w/2, math.Atan2(y1-y0, x1-x0), col, false)
 }
 
 type SprOp struct {
-	Flip  bool
-	Rot   int     // จำนวนครั้งที่หมุน 90 องศาตามเข็ม
-	Ang   float64 // หมุนอิสระ (เรเดียน)
-	Scale float64
-	Flash bool // ขาวทั้งตัวตอนโดนยิง
-	Alpha float64
-	SY    float64 // ยืดหดแนวตั้ง ยึดขอบล่าง
+	Flip   bool
+	Rot    int     // ทิศของภาพมองจากด้านบน
+	Ang    float64 // หมุนอิสระ (เรเดียน)
+	Scale  float64
+	Flash  bool // สว่างวาบตอนโดนยิง
+	Alpha  float64
+	SX, SY float64 // ยืดหด
+	Add    bool
+	Tint   color.RGBA
 }
 
-// Spr วาดสไปรต์โดยให้ x,y เป็นกึ่งกลางภาพ
+// Spr วาดภาพโดยให้จุดหมุนของภาพอยู่ที่ x,y
 func (c *Canvas) Spr(name string, x, y float64, o SprOp) {
-	im := spr(name)
-	b := im.Bounds()
-	w, h := float64(b.Dx()), float64(b.Dy())
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(-w/2, -h/2)
-	if o.Flip {
-		op.GeoM.Scale(-1, 1)
+	if c.lite && (name == "vig" || name == "ray") {
+		return
+	}
+	if defs[name] == nil {
+		name += "^" + string(rune('0'+o.Rot&3))
+	}
+	c.Art(getArt(name), x, y, o)
+}
+
+func (c *Canvas) Art(a *Art, x, y float64, o SprOp) {
+	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+	op.GeoM.Translate(-a.ax*a.res, -a.ay*a.res)
+	s := c.K() / a.res
+	if o.Scale != 0 {
+		s *= o.Scale
+	}
+	sx, sy := s, s
+	if o.SX != 0 {
+		sx *= o.SX
 	}
 	if o.SY != 0 {
-		op.GeoM.Translate(0, -h/2)
-		op.GeoM.Scale(2-o.SY, o.SY)
-		op.GeoM.Translate(0, h/2)
+		sy *= o.SY
 	}
-	if o.Scale != 0 {
-		op.GeoM.Scale(o.Scale, o.Scale)
+	if o.Flip {
+		sx = -sx
 	}
-	switch o.Rot & 3 {
-	case 1:
-		op.GeoM.Concat(geom(0, -1, 1, 0))
-	case 2:
-		op.GeoM.Scale(-1, -1)
-	case 3:
-		op.GeoM.Concat(geom(0, 1, -1, 0))
-	}
+	op.GeoM.Scale(sx, sy)
 	if o.Ang != 0 {
 		op.GeoM.Rotate(o.Ang)
 	}
-	hx, hy := w/2, h/2
-	if o.Rot&1 == 1 {
-		hx, hy = hy, hx
-	}
-	if o.Ang == 0 && o.Scale == 0 && o.SY == 0 {
-		op.GeoM.Translate(c.sx(x-hx)+hx, c.sy(y-hy)+hy)
-	} else {
-		op.GeoM.Translate(c.sx(x), c.sy(y))
-	}
-	if o.Flash {
-		op.ColorScale.Scale(0, 0, 0, 1)
-		im = sprWhite(name)
-		op.ColorScale.Reset()
+	op.GeoM.Translate(c.X(x), c.Y(y))
+	if o.Tint.A != 0 {
+		op.ColorScale.ScaleWithColor(o.Tint)
 	}
 	if o.Alpha != 0 {
 		op.ColorScale.ScaleAlpha(float32(o.Alpha))
 	}
-	c.px.DrawImage(im, op)
-}
-
-func geom(a, b, cc, d float64) ebiten.GeoM {
-	var g ebiten.GeoM
-	g.SetElement(0, 0, a)
-	g.SetElement(0, 1, b)
-	g.SetElement(1, 0, cc)
-	g.SetElement(1, 1, d)
-	return g
+	if o.Add {
+		op.Blend = ebiten.BlendLighter
+	}
+	c.scr.DrawImage(a.im, op)
+	if o.Flash {
+		op.ColorScale.Scale(0.9, 0.9, 0.9, 1)
+		op.Blend = ebiten.BlendLighter
+		c.scr.DrawImage(a.im, op)
+	}
 }
 
 // ---------- เศษอนุภาค ใช้แค่ตกแต่ง ไม่มีผลกับกติกา ----------
@@ -345,14 +449,14 @@ func (ps *Parts) Step() {
 func (ps *Parts) Draw(c *Canvas) {
 	for _, p := range ps.p {
 		if p.txt != "" {
-			c.Text(p.txt, p.x-c.CX, p.y-c.CY, 8, p.col, alCenter)
+			c.Text(p.txt, (p.x-c.CX)*c.Z, (p.y-c.CY)*c.Z, 9, p.col, alCenter)
 			continue
 		}
-		s := p.size
-		if p.life < p.max/3 {
-			s = 1
-		}
-		c.Rect(p.x-s/2, p.y-s/2, s, s, p.col)
+		t := float64(p.life) / float64(p.max)
+		s := (0.5 + p.size*0.55) * math.Min(1, t*1.6)
+		c.Glow(p.x, p.y, s*2.6, p.col, 0.35*t)
+		c.Disc(p.x, p.y, s, p.col)
+		c.Disc(p.x-s*0.25, p.y-s*0.3, s*0.4, alpha(cWhite, 0.6))
 	}
 }
 

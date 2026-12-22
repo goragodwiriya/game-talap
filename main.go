@@ -10,7 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 const envMute = "TALAPKHU_MUTE"
 
@@ -39,6 +39,8 @@ func main() {
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetWindowSizeLimits(W, H, -1, -1)
 	ebiten.SetWindowIcon(appIcon())
+	prewarm()
+	prewarm(bgNames(0)...)
 	k := 2
 	if mw, mh := ebiten.Monitor().Size(); mw >= W*3+100 && mh >= H*3+100 {
 		k = 3
