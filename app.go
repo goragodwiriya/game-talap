@@ -491,7 +491,7 @@ func (a *App) leaveSettings() {
 
 // pace ดูว่าเครื่องวาดทันไหม ถ้าช้าต่อเนื่องราวสามวินาทีให้ลดแสงลงเอง
 func (a *App) pace() {
-	if a.c.lite || a.t < 180 || a.t < a.paceT+30 || !ebiten.IsFocused() || os.Getenv("TALAPKHU_SEED") != "" {
+	if a.c.lite || a.t < 180 || a.t < a.paceT+30 || warming.Load() > 0 || !ebiten.IsFocused() || os.Getenv("TALAPKHU_SEED") != "" {
 		return
 	}
 	a.paceT = a.t
@@ -680,7 +680,7 @@ func (a *App) drawMode(c *Canvas) {
 	c.Text(tt(ct.Name), 146, 36, 22, cGold, alLeft)
 	c.Text(tt(ct.Tag), 146, 57, 10, cWhite, alLeft)
 	who := players(ct.Modes[a.item].VS)
-	for i, n := range []string{T("2 คน", "2 players"), T("คนเดียว", "Solo"), T("เล่นกับเครื่อง", "With computer")} {
+	for i, n := range []string{T("2 คน", "2 players"), T("คนเดียว", "Solo"), T("เล่นกับเครื่อง", "With CPU")} {
 		x := 146 + float64(i)*105
 		fill, edge, col := rgb(0x2c2450), rgb(0x5c4c90), pal['l']
 		if i == who {

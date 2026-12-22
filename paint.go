@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"sort"
 	"sync"
+	"sync/atomic"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -368,6 +369,9 @@ func getArt(name string) *Art {
 	return d.get()
 }
 
+// warming จำนวนงานวาดเบื้องหลังที่ยังไม่เสร็จ
+var warming atomic.Int32
+
 // prewarm วาดภาพในเบื้องหลังตามรายชื่อ ถ้าไม่ระบุคือภาพเล็กทั้งหมด
 func prewarm(names ...string) {
 	if len(names) == 0 {
@@ -384,7 +388,9 @@ func prewarm(names ...string) {
 	}
 	close(ch)
 	for k := 0; k < max(1, runtime.NumCPU()-1); k++ {
+		warming.Add(1)
 		go func() {
+			defer warming.Add(-1)
 			for d := range ch {
 				d.build()
 			}

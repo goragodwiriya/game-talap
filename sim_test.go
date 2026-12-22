@@ -95,9 +95,12 @@ func TestDeterministic(t *testing.T) {
 					return fmt.Sprint(v.c, v.peel)
 				case *rocketGame:
 					return fmt.Sprint(v.pl, v.rock, v.foe)
+				case *mazeGame:
+					return fmt.Sprint(v.pl, v.gh, v.left)
 				case *snakeGame:
 					return fmt.Sprint(v.pl, v.fr, v.bug, v.wins)
 				}
+				t.Fatalf("%s ไม่มีสถานะให้เทียบ", ct.ID)
 				return ""
 			}
 			if run() != run() {

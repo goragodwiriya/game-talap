@@ -87,4 +87,16 @@ var carts = []Cart{
 			{[2]string{"ดวลรอบดวงอาทิตย์", "Duel around the sun"}, [2]string{"ยิงโดนอีกฝ่ายครบ 7 ครั้งก่อนชนะ", "First to 7 hits wins"}, true},
 		},
 	},
+	{
+		ID: "maze", Name: [2]string{"เขาวงกตผีตาโขน", "Phi Ta Khon Maze"},
+		Tag:  [2]string{"เก็บลูกชุบให้เกลี้ยงเขาวงกต ก่อนผีตาโขนจะจับได้", "Clear the maze of sweets before the masked ghosts get you"},
+		A:    [2]string{"วิ่งเร็ว (ใช้แรง)", "Sprint (uses stamina)"},
+		B:    [2]string{"ตีกลองให้ผีเต้น", "Beat the drum, ghosts dance"},
+		How:  [][2]string{{"เก็บกลองที่มุมสนามไว้ใช้ได้สูงสุด 3 ใบ ตอนผีเต้นแตะเพื่อส่งกลับบ้าน", "Carry up to 3 drums. Tag a dancing ghost to send it home."}, {"ทางออกซ้ายขวากลางจอทะลุถึงกัน", "The side exits are linked."}},
+		Body: rgb(0xc8487c), Edge: rgb(0xffb8d0), Label: mazeLabel, Tune: "maze", New: newMaze, Warm: func() { prewarm("maze0", "maze1", "maze2", "maze3") },
+		Modes: []Mode{
+			{[2]string{"ช่วยกันเก็บ", "Collect together"}, [2]string{"8 เขาวงกต คนละ 3 ชีวิต ยืมกันได้", "8 mazes, 3 lives each, lives can be shared"}, false},
+			{[2]string{"แข่งเก็บลูกชุบ", "Sweets race"}, [2]string{"3 เขาวงกต ใครเก็บได้มากกว่าชนะ", "3 mazes, most sweets wins"}, true},
+		},
+	},
 }

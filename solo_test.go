@@ -219,3 +219,59 @@ func TestRocketBots(t *testing.T) {
 		t.Logf("โหมด %d ผล(แพ้,P1,P2,ร่วม,เสมอ) %v เฉลี่ย %d วินาที รอบ %.1f", mode, res, dur/9, float64(wave)/9)
 	}
 }
+
+func TestMazeMaps(t *testing.T) {
+	for n := 0; n < mzStages; n++ {
+		g := &mazeGame{m: mzBuild(n)}
+		f := g.field(1, 11)
+		if testing.Verbose() {
+			for y := range g.m {
+				t.Log(string(g.m[y][:]))
+			}
+		}
+		for y := range g.m {
+			for x := range g.m[y] {
+				if g.m[y][x] == '#' {
+					continue
+				}
+				if f[y][x] == 999 {
+					t.Fatalf("ด่าน %d ช่อง %d,%d เข้าไม่ถึง", n+1, x, y)
+				}
+				ways := 0
+				for _, d := range dirs {
+					if g.open(x+int(d[0]), y+int(d[1])) {
+						ways++
+					}
+				}
+				if ways < 2 {
+					t.Errorf("ด่าน %d ช่อง %d,%d เป็นทางตัน", n+1, x, y)
+				}
+			}
+		}
+	}
+}
+
+func TestMazeBots(t *testing.T) {
+	for mode := 0; mode < 3; mode++ {
+		var res [5]int
+		dur, stage := 0, 0
+		for seed := uint64(1); seed <= 9; seed++ {
+			g := newMaze(mode%2, seed*991).(*mazeGame)
+			if mode == 2 {
+				g.Alone()
+			}
+			a, b := newCPU(1, 1), newCPU(int(seed)%3, 2)
+			i := 0
+			for ; i < 60*1800 && g.Done() == nil; i++ {
+				g.Step([2]Pad{g.think(a, 0), g.think(b, 1)})
+			}
+			if g.Done() == nil {
+				t.Fatalf("โหมด %d เมล็ด %d ไม่จบ ด่าน %d เหลือ %d %+v", mode, seed, g.stage, g.left, g.pl)
+			}
+			res[g.Done().Win+1]++
+			dur += i / 60
+			stage += g.stage + 1
+		}
+		t.Logf("โหมด %d ผล(แพ้,P1,P2,ร่วม,เสมอ) %v เฉลี่ย %d วินาที ด่าน %.1f", mode, res, dur/9, float64(stage)/9)
+	}
+}
