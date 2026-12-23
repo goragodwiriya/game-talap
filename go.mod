@@ -1,4 +1,4 @@
-module talapkhu
+module game-talap
 
 go 1.26.0
 

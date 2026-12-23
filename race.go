@@ -3,158 +3,101 @@ package main
 import (
 	"fmt"
 	"math"
-	"sort"
 )
 
 // ---------- ตุ๊กตุ๊กซิ่ง ----------
-// เห็นทั้งสนามในจอเดียว ไม่ต้องแบ่งจอ มีคู่แข่งเสมอสี่คัน
+// ถนนตรงเลื่อนเข้าหารถเอง คนเล่นแค่หลบ ทุกแถวมีช่องให้ผ่านเสมอ (g.safe)
 
 const (
-	rcTop  = 30.0
-	rcH    = 240.0
-	rcHalf = 21.0 // ครึ่งความกว้างถนน
-	rcLaps = 5
-	rcMax  = 2.15
+	rcY0   = 70.0 // ขอบบนของถนน
+	rcLane = 40.0
+	rcY1   = rcY0 + rcLane*4
+	rcAir  = 34 // กระโดดนานกี่เฟรม
+	rcRest = 40 // พักหลังลงพื้นก่อนกระโดดได้อีก
+	rcGoal = 3  // แข่งกันชนะกี่เส้นทาง
 )
 
-// จุดคุมเส้นกลางถนน วนกลับมาจุดแรก เริ่มที่เส้นสตาร์ต
-var rcTracks = []struct {
-	name [2]string
-	pt   [][2]float64
+var rcRoads = []struct {
+	name    [2]string
+	v, gap  float64 // ความเร็ว และระยะห่างระหว่างแถว
+	two     int     // โอกาสที่แถวจะขวางสองช่อง (เต็มสิบ)
+	traffic bool
+	kwai    bool
 }{
-	{[2]string{"รอบคันนา", "Paddy Loop"}, [][2]float64{{240, 38}, {330, 36}, {405, 50}, {440, 120}, {405, 192}, {325, 190}, {240, 150}, {155, 190}, {75, 192}, {40, 120}, {75, 50}, {150, 36}}},
-	{[2]string{"เลียบคลอง", "Canal Bend"}, [][2]float64{{240, 204}, {165, 206}, {85, 202}, {42, 150}, {42, 75}, {90, 36}, {145, 56}, {178, 108}, {240, 128}, {300, 100}, {330, 50}, {385, 36}, {438, 76}, {438, 150}, {395, 202}, {315, 204}}},
-	{[2]string{"ตลาดกลางคืน", "Night Market"}, [][2]float64{{250, 208}, {165, 210}, {80, 208}, {38, 165}, {36, 85}, {70, 36}, {122, 48}, {136, 104}, {172, 146}, {222, 132}, {238, 78}, {272, 38}, {330, 36}, {362, 80}, {400, 122}, {442, 160}, {410, 206}, {335, 208}}},
-	{[2]string{"อ้อมเจดีย์", "Around the Stupa"}, [][2]float64{{240, 82}, {285, 72}, {325, 40}, {390, 36}, {442, 78}, {440, 160}, {395, 208}, {330, 198}, {288, 164}, {240, 158}, {192, 164}, {150, 198}, {85, 208}, {40, 160}, {38, 78}, {90, 36}, {155, 40}, {195, 72}}},
+	{[2]string{"ถนนกลางทุ่ง", "Paddy Road"}, 1.9, 215, 0, false, false},
+	{[2]string{"ถนนเลียบคลอง", "Canal Road"}, 2.15, 200, 3, false, true},
+	{[2]string{"ถนนตลาดนัด", "Market Street"}, 2.35, 190, 4, true, false},
+	{[2]string{"ถนนป่าไผ่", "Bamboo Road"}, 2.55, 182, 5, true, true},
+	{[2]string{"ถนนงานวัด", "Night Fair Road"}, 2.75, 176, 6, true, true},
+	{[2]string{"ทางกลับบ้าน", "The Road Home"}, 2.95, 172, 7, true, true},
 }
 
-type rcTrack struct {
-	p []([2]float64) // จุดห่างเท่าๆ กันราวสี่หน่วย
-	a []float64      // ทิศของถนน
-	k []float64      // ความโค้ง
-}
-
-var rcRoads []*rcTrack
-
-func init() {
-	for i := range rcTracks {
-		rcRoads = append(rcRoads, rcBuild(i))
-	}
-}
-
-// dist ระยะถึงเส้นกลางถนน และจุดที่ใกล้สุด
-func (tr *rcTrack) dist(x, y float64) (float64, int) {
-	bd, bi := 1e9, 0
-	for i, p := range tr.p {
-		if d := math.Hypot(p[0]-x, p[1]-y); d < bd {
-			bd, bi = d, i
-		}
-	}
-	return bd, bi
-}
-
-// rcBuild ลากเส้นโค้งผ่านจุดคุมแล้วแบ่งให้ระยะเท่ากัน
-func rcBuild(n int) *rcTrack {
-	c := rcTracks[n].pt
-	m := len(c)
-	var fine [][2]float64
-	for i := range c {
-		p0, p1, p2, p3 := c[(i+m-1)%m], c[i], c[(i+1)%m], c[(i+2)%m]
-		for j := 0; j < 40; j++ {
-			t := float64(j) / 40
-			f := func(k int) float64 {
-				return 0.5 * (2*p1[k] + (p2[k]-p0[k])*t + (2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t*t + (3*p1[k]-p0[k]-3*p2[k]+p3[k])*t*t*t)
-			}
-			fine = append(fine, [2]float64{f(0), f(1)})
-		}
-	}
-	l := 0.0
-	for i := range fine {
-		b := fine[(i+1)%len(fine)]
-		l += math.Hypot(b[0]-fine[i][0], b[1]-fine[i][1])
-	}
-	cnt := int(l / 4)
-	step := l / float64(cnt)
-	tr := &rcTrack{}
-	acc, next := 0.0, 0.0
-	for i := range fine {
-		a, b := fine[i], fine[(i+1)%len(fine)]
-		d := math.Hypot(b[0]-a[0], b[1]-a[1])
-		for next < acc+d && len(tr.p) < cnt {
-			t := (next - acc) / d
-			tr.p = append(tr.p, [2]float64{a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t})
-			next += step
-		}
-		acc += d
-	}
-	n2 := len(tr.p)
-	for i := range tr.p {
-		a, b := tr.p[(i+n2-1)%n2], tr.p[(i+1)%n2]
-		tr.a = append(tr.a, math.Atan2(b[1]-a[1], b[0]-a[0]))
-	}
-	for i := range tr.p {
-		tr.k = append(tr.k, angDiff(tr.a[(i+5)%n2], tr.a[(i+n2-5)%n2]))
-	}
-	return tr
-}
-
-// angDiff มุม a ลบ b ในช่วง -pi ถึง pi
-func angDiff(a, b float64) float64 {
-	return math.Remainder(a-b, 2*math.Pi)
-}
+func laneY(l int) float64 { return rcY0 + rcLane*(float64(l)+0.5) }
 
 type car struct {
-	x, y, a, vx, vy float64
-	idx, prog       int // จุดบนเส้นกลางที่ใกล้สุด และระยะสะสม
-	lost            int
-	off             bool
-	spin, boost     int
-	inv, shield     int
-	item            byte // p พริก b เปลือกกล้วย s เกราะ
-	roll            int  // กำลังสุ่มของ
-	end             int  // เวลาที่เข้าเส้นชัย
-	place           int
-	pts             int
-	won             int
-	side            float64 // แนวที่เครื่องชอบวิ่ง
-	bestLap, lapT   int
-	skill           float64
+	x, y, tilt  float64
+	hp          int
+	out         bool
+	air, rest   int
+	spin, inv   int
+	turbo       int
+	shield      bool
+	horn        int     // เวลาพักแตร
+	push        float64 // ระยะที่ยังต้องขยับหน้าหลัง ใช้ตอนแข่งกัน
+	end         int
+	score, star int
+	hits, won   int
 }
 
-type rcBox struct {
-	idx  int
-	x, y float64
-	wait int
+// rcObs ของบนถนน kind: c กรวย k ลัง r หิน p เปลือกกล้วย w แผงกั้นสองช่อง t รถแมลง T รถสองแถว b ควาย
+type rcObs struct {
+	kind   byte
+	x, y   float64
+	v      float64 // วิ่งไปทางเดียวกับเราเร็วเท่าไร
+	vy     float64
+	ty     float64 // รถเปลี่ยนเลนไปที่ไหน
+	look   int
+	run    int // ควายตกใจ
+	gone   bool
+	hw, hh float64
 }
 
-type rcPeel struct {
+// rcItem ของที่เก็บได้ s ดาว h หัวใจ p พริก g เกราะ
+type rcItem struct {
+	kind byte
 	x, y float64
-	t    int
+	gone bool
 }
 
 type raceGame struct {
-	vs    bool
-	alone bool
-	tr    int
-	road  *rcTrack
-	c     [4]car
-	box   []rcBox
-	peel  []rcPeel
-	skid  [][3]float64 // รอยยาง ใช้เฉพาะวาด
-	state int          // 0 นับถอยหลัง 1 แข่ง 2 สรุปสนาม
-	st, t int
-	fin   int
-	over  int
-	r     RNG
-	fx    Parts
-	shake int
-	done  *Result
+	vs, alone bool
+	road      int
+	turn      int // แข่งกันไปกี่เส้นทางแล้ว
+	c         [2]car
+	ob        []rcObs
+	it        []rcItem
+	d, v      float64 // ระยะที่ไปแล้ว และความเร็วตอนนี้
+	long      float64
+	next      float64
+	safe      int
+	sec       byte // ช่วงถนน 0 พัก o ของขวาง t รถ b ควาย
+	left      int
+	secs      int
+	half      bool
+	state     int // 0 เตรียม 1 วิ่ง 2 ถึงแล้ว 3 รถพังหมด
+	st, t     int
+	last      int // ใครชนะเส้นทางล่าสุด
+	retry     int
+	r         RNG
+	fx        Parts
+	shake     int
+	done      *Result
 }
 
 func newRace(mode int, seed uint64) Game {
-	g := &raceGame{vs: mode == 1, r: RNG{s: seed | 1}}
+	g := &raceGame{vs: mode == 1, retry: 3, r: RNG{s: seed | 1}}
 	g.fx.r = RNG{s: seed ^ 5}
-	g.tr = startLevel(len(rcTracks))
+	g.road = startLevel(len(rcRoads))
 	g.load()
 	return g
 }
@@ -164,37 +107,157 @@ func (g *raceGame) Alone() {
 	g.load()
 }
 
-func (g *raceGame) human(i int) bool { return i == 0 || i == 1 && !g.alone }
+func (g *raceGame) maxHP() int {
+	if g.alone {
+		return 5
+	}
+	return 4
+}
 
 func (g *raceGame) load() {
-	g.road = rcRoads[g.tr]
-	g.box, g.peel, g.skid = nil, nil, nil
-	g.state, g.st, g.t, g.fin, g.over = 0, 0, 0, 0, 0
-	n := len(g.road.p)
-	// คนเริ่มแถวหน้าสลับกัน แมลงอยู่แถวหลัง
-	slot := [4]int{g.tr % 2, 1 - g.tr%2, 2, 3}
-	for i := range g.c {
-		old := g.c[i]
-		k := n - 7 - slot[i]*6
-		off := 9.0
-		if slot[i]%2 == 1 {
-			off = -9
-		}
-		a := g.road.a[k]
-		g.c[i] = car{x: g.road.p[k][0] - math.Sin(a)*off, y: g.road.p[k][1] + math.Cos(a)*off, a: a, idx: k, prog: k - n, pts: old.pts, won: old.won, bestLap: old.bestLap, side: float64(g.r.N(17) - 8), place: slot[i] + 1}
-		g.c[i].skill = 0.93 + 0.015*float64(g.tr) + 0.02*float64(i%2)
-		if g.alone {
-			g.c[i].skill -= 0.02
-		}
+	g.ob, g.it = nil, nil
+	g.d, g.v, g.half = 0, 0, false
+	g.state, g.st, g.t = 0, 0, 0
+	g.sec, g.left, g.secs = 0, 0, 0
+	g.next, g.safe = 140, 1+g.r.N(2)
+	g.long = rcRoads[g.road].v * 60 * 42
+	if g.vs {
+		g.long = rcRoads[g.road].v * 60 * 32
 	}
-	for j := 0; j < 4; j++ {
-		k := (n*(2*j+1)/8 + n/20) % n
-		for _, o := range []float64{-10, 10} {
-			a := g.road.a[k]
-			g.box = append(g.box, rcBox{idx: k, x: g.road.p[k][0] - math.Sin(a)*o, y: g.road.p[k][1] + math.Cos(a)*o})
-		}
+	for p := range g.c {
+		q := &g.c[p]
+		*q = car{x: 60, y: laneY(1 + p), hp: g.maxHP(), score: q.score, star: q.star, hits: q.hits, won: q.won}
+		q.out = g.alone && p == 1
 	}
 }
+
+func (g *raceGame) up(p int) bool { return !g.c[p].out }
+
+// ---------- วางของบนถนน ----------
+
+func (g *raceGame) add(kind byte, y float64) *rcObs {
+	o := rcObs{kind: kind, x: W + 40, y: y, ty: y, look: g.r.N(1000)}
+	switch kind {
+	case 'c':
+		o.hw, o.hh = 5, 5
+	case 'k':
+		o.hw, o.hh = 8, 8
+	case 'r':
+		o.hw, o.hh = 9, 7
+	case 'p':
+		o.hw, o.hh = 6, 5
+	case 'w':
+		o.hw, o.hh = 4, 34
+	case 't':
+		o.hw, o.hh = 14, 8
+	case 'T':
+		o.hw, o.hh = 25, 10
+	case 'b':
+		o.hw, o.hh = 7, 13
+	}
+	g.ob = append(g.ob, o)
+	return &g.ob[len(g.ob)-1]
+}
+
+func (g *raceGame) spawn() {
+	rd := rcRoads[g.road]
+	if g.left <= 0 { // ขึ้นช่วงใหม่ สลับช่วงพักกับช่วงหลบ
+		if g.sec != 0 {
+			g.sec, g.left = 0, 1
+		} else {
+			g.secs++
+			g.sec, g.left = 'o', 3+min(3, g.road)
+			switch {
+			case rd.traffic && g.secs%3 == 2:
+				g.sec, g.left = 't', 3+min(2, g.road/2)
+			case rd.kwai && g.secs%3 == 0:
+				g.sec, g.left = 'b', 1
+			}
+		}
+	}
+	g.left--
+	gap := rd.gap * (1.12 - 0.17*g.d/g.long) // ท้ายทางถี่ขึ้นนิดเดียว
+	if g.r.N(10) < 6 {
+		g.safe += 1 - 2*g.r.N(2)
+		if g.safe < 0 || g.safe > 3 {
+			g.safe = clampi(g.safe, 1, 2)
+		}
+	}
+	n := 1
+	if g.r.N(10) < rd.two {
+		n = 2
+	}
+	var ln []int // ช่องที่จะมีของ ไม่ใช่ช่องที่เว้นไว้
+	for len(ln) < n {
+		l := g.r.N(4)
+		if l != g.safe && (len(ln) == 0 || ln[0] != l) {
+			ln = append(ln, l)
+		}
+	}
+	switch g.sec {
+	case 0:
+		for i := 0; i < 6; i++ {
+			y := laneY(g.safe) + math.Sin(float64(i)/5*math.Pi)*14
+			g.it = append(g.it, rcItem{kind: 's', x: W + 40 + float64(i)*17, y: y})
+		}
+		if g.secs > 0 && g.secs%2 == 1 || g.road > 1 {
+			k := "pg"[g.r.N(2)]
+			if !g.vs && (g.up(0) && g.c[0].hp < g.maxHP()-1 || g.up(1) && g.c[1].hp < g.maxHP()-1) {
+				k = 'h'
+			}
+			g.it = append(g.it, rcItem{kind: k, x: W + 165, y: laneY(g.r.N(4))})
+		}
+		g.next += gap * 1.15
+	case 'o':
+		if n == 2 && abs(float64(ln[0]-ln[1])) == 1 && g.r.N(2) == 0 {
+			g.add('w', (laneY(ln[0])+laneY(ln[1]))/2)
+		} else {
+			for _, l := range ln {
+				k := "ccckkrp"[g.r.N(7)]
+				if k == 'c' { // กรวยมาเป็นคู่ เห็นชัดกว่า
+					g.add('c', laneY(l)-9)
+					g.add('c', laneY(l)+9)
+					continue
+				}
+				g.add(k, laneY(l)+float64(g.r.N(9)-4))
+			}
+		}
+		if g.r.N(3) == 0 {
+			for i := 0; i < 3; i++ {
+				g.it = append(g.it, rcItem{kind: 's', x: W + 24 + float64(i)*16, y: laneY(g.safe)})
+			}
+		}
+		g.next += gap
+	case 't':
+		slow := 0.36 * rd.v
+		k := rd.v / (rd.v - slow)
+		if g.road < 4 {
+			ln = ln[:1]
+		}
+		for i, l := range ln {
+			kind := byte('t')
+			if i == 0 && g.r.N(3) == 0 {
+				kind = 'T'
+			}
+			g.add(kind, laneY(l)).v = slow
+		}
+		g.next += gap * 1.1 * k
+		if g.left == 0 { // รอให้รถพ้นจอก่อน ของที่จอดอยู่จะได้ไม่ซ้อนรถ
+			g.next += (W + 90) * (k - 1)
+		}
+	case 'b':
+		o := g.add('b', rcY0-22)
+		o.vy = 0.42 + 0.03*float64(g.road)
+		if g.r.N(2) == 0 {
+			o.y, o.vy = rcY1+22, -o.vy
+		}
+		g.next += gap * 1.25
+	}
+}
+
+func clampi(v, a, b int) int { return max(a, min(b, v)) }
+
+// ---------- กติกา ----------
 
 func (g *raceGame) Step(in [2]Pad) {
 	g.st++
@@ -202,397 +265,442 @@ func (g *raceGame) Step(in [2]Pad) {
 	if g.shake > 0 {
 		g.shake--
 	}
+	rd := rcRoads[g.road]
+	want := 0.0
 	switch g.state {
 	case 0:
-		if g.st == 60 || g.st == 100 || g.st == 140 {
+		if g.st == 50 || g.st == 90 || g.st == 130 {
 			play("count")
 		}
-		if g.st > 180 {
+		if g.st > 170 {
 			g.state, g.st = 1, 0
 			play("go")
 		}
-		return
+	case 1:
+		g.t++
+		want = rd.v * (0.93 + 0.1*g.d/g.long)
 	case 2:
-		if g.st > 260 {
-			if g.tr+1 >= len(rcTracks) {
-				g.finish()
-				return
+		want = rd.v * 0.7
+		if g.st > 200 {
+			g.nextRoad()
+			return
+		}
+	case 3:
+		if g.st > 130 {
+			if g.retry > 0 {
+				g.retry--
+				g.load()
+			} else {
+				g.finish(-1)
 			}
-			g.tr++
-			g.load()
+			return
 		}
 	}
-	g.t++
-	var pads [4]Pad
-	for i := range g.c {
-		switch {
-		case g.c[i].end > 0 || g.state == 2: // เข้าเส้นแล้วขับชะลอเอง
-			pads[i] = g.drive(i, 0.6, 2)
-		case g.human(i):
-			pads[i] = in[i]
-		default:
-			lead := float64(g.c[i].prog-g.front()) / float64(len(g.road.p))
-			pads[i] = g.drive(i, g.c[i].skill-clamp(lead*0.3, -0.05, 0.16), 1)
+	g.v = approach(g.v, want, 0.03)
+	g.d += g.v
+	if g.state == 1 && g.d >= g.next && g.d < g.long-W-60 {
+		g.spawn()
+	}
+	if !g.half && g.d > g.long/2 && g.state == 1 {
+		g.half = true
+		if !g.vs {
+			g.rejoin()
 		}
 	}
-	for i := range g.c {
-		g.stepCar(i, pads[i])
+	for p := range g.c {
+		g.stepCar(p, in[p])
 	}
-	g.bump()
-	for i := range g.box {
-		b := &g.box[i]
-		if b.wait > 0 {
-			b.wait--
-			continue
+	if a, b := &g.c[0], &g.c[1]; g.up(0) && g.up(1) && a.air == 0 && b.air == 0 && abs(a.x-b.x) < 26 && abs(a.y-b.y) < 13 {
+		s := 0.5 // เบียดกันแล้วเด้งออกเบาๆ ไม่เสียหัวใจ
+		if a.y > b.y {
+			s = -0.5
 		}
-		for j := range g.c {
-			if q := &g.c[j]; math.Hypot(q.x-b.x, q.y-b.y) < 12 && q.end == 0 {
-				b.wait = 260
-				if q.item == 0 && q.roll == 0 {
-					q.roll = 40
-				}
-				play("glow")
-				g.fx.Burst(b.x, b.y, 12, 1.6, "yowm")
-				break
-			}
-		}
+		a.y, b.y = clamp(a.y-s, rcY0+8, rcY1-8), clamp(b.y+s, rcY0+8, rcY1-8)
 	}
-	k := 0
-	for _, p := range g.peel {
-		p.t++
-		hit := false
-		for j := range g.c {
-			if q := &g.c[j]; p.t > 25 && math.Hypot(q.x-p.x, q.y-p.y) < 9 && q.inv == 0 && q.spin == 0 {
-				hit = true
-				g.spinOut(j)
-				break
-			}
-		}
-		if !hit && p.t < 1500 {
-			g.peel[k] = p
-			k++
-		}
-	}
-	g.peel = g.peel[:k]
-	if g.state == 2 {
+	g.stepRoad()
+	if g.state != 1 {
 		return
 	}
-	// ใครอยู่ที่เท่าไร
-	ord := g.order()
-	for i, j := range ord {
-		g.c[j].place = i + 1
-	}
-	if g.fin > 0 {
-		g.over++
-	}
-	all := true
-	for i := range g.c {
-		if g.human(i) && g.c[i].end == 0 {
-			all = false
+	if !g.vs {
+		switch {
+		case !g.up(0) && !g.up(1):
+			g.state, g.st = 3, 0
+			play("over")
+		case g.lineX() < 44:
+			for p := range g.c {
+				if q := &g.c[p]; g.up(p) {
+					q.score += 200 + q.hp*50
+				}
+			}
+			g.state, g.st = 2, 0
+			play("clear")
 		}
+		return
 	}
-	if all || g.over > 60*25 {
-		g.state, g.st = 2, 0
-		for i, j := range ord {
-			g.c[j].pts += []int{5, 3, 2, 1}[i]
-			if i == 0 {
-				g.c[j].won++
+	g.last = -1
+	for p := range g.c {
+		if q := &g.c[p]; g.lineX() < q.x {
+			q.end = g.t
+			if g.last < 0 || q.x > g.c[g.last].x || q.x == g.c[g.last].x && q.star > g.c[g.last].star {
+				g.last = p
 			}
 		}
+	}
+	if g.last >= 0 {
+		if a, b := g.c[0], g.c[1]; a.x == b.x && a.star == b.star { // เสมอกันสนิท ไม่มีใครได้
+			g.last = 2
+		} else {
+			g.c[g.last].won++
+		}
+		g.state, g.st = 2, 0
 		play("clear")
 	}
 }
 
-// front ระยะของคนที่นำอยู่ ใช้ให้คู่แข่งเร่งหรือผ่อนตาม
-func (g *raceGame) front() int {
-	v := g.c[0].prog
-	if !g.alone {
-		v = max(v, g.c[1].prog)
-	}
-	return v
-}
+// lineX เส้นชัยอยู่ตรงไหนของจอ
+func (g *raceGame) lineX() float64 { return g.long - g.d + 90 }
 
-func (g *raceGame) order() []int {
-	o := []int{0, 1, 2, 3}
-	sort.SliceStable(o, func(a, b int) bool {
-		p, q := &g.c[o[a]], &g.c[o[b]]
-		if p.end > 0 || q.end > 0 {
-			return p.end > 0 && (q.end == 0 || p.end < q.end)
+// rejoin ครึ่งทางได้หัวใจคืน คนที่รถพังกลับมาขับต่อ
+func (g *raceGame) rejoin() {
+	for p := range g.c {
+		q := &g.c[p]
+		if g.alone && p == 1 {
+			continue
 		}
-		return p.prog > q.prog
-	})
-	return o
+		if q.out {
+			q.out, q.hp, q.x, q.y, q.inv, q.spin, q.air, q.rest = false, 2, 60, laneY(g.safe), 150, 0, 0, 0
+		} else {
+			q.hp = min(g.maxHP(), q.hp+1)
+		}
+	}
+	g.fx.Pop(W/2, 60, T("ครึ่งทางแล้ว", "Halfway"), cGold)
+	play("revive")
 }
 
-func (g *raceGame) spinOut(i int) {
-	q := &g.c[i]
-	if q.shield > 0 {
-		q.shield, q.inv = 0, 40
-		play("clink")
-		g.fx.Burst(q.x, q.y, 12, 1.6, "cwb")
+func (g *raceGame) nextRoad() {
+	if g.vs {
+		g.turn++
+		if g.c[0].won >= rcGoal || g.c[1].won >= rcGoal || g.turn >= 7 {
+			w := 3
+			if g.c[0].won != g.c[1].won {
+				w = 0
+				if g.c[1].won > g.c[0].won {
+					w = 1
+				}
+			}
+			g.finish(w)
+			return
+		}
+		g.road = (g.road + 1) % len(rcRoads)
+		g.load()
 		return
 	}
-	q.spin, q.inv, q.boost = 46, 110, 0
-	play("hurt")
-	g.fx.Burst(q.x, q.y, 10, 1.6, "ywo")
+	if g.road++; g.road >= len(rcRoads) {
+		g.road--
+		g.finish(2)
+		return
+	}
+	g.load()
 }
 
-func (g *raceGame) stepCar(i int, in Pad) {
-	q := &g.c[i]
-	q.lapT++
-	if q.inv > 0 {
-		q.inv--
+func (g *raceGame) stepCar(p int, in Pad) {
+	q := &g.c[p]
+	if q.out {
+		return
 	}
-	if q.shield > 0 {
-		q.shield--
-	}
-	if q.roll > 0 {
-		if q.roll--; q.roll == 0 {
-			q.item = "ppbbs"[g.r.N(5)]
-			if q.place == 1 && q.item == 'p' && g.r.N(2) == 0 {
-				q.item = 'b'
-			}
-			play("power")
+	for _, n := range []*int{&q.inv, &q.rest, &q.turbo, &q.horn, &q.spin} {
+		if *n > 0 {
+			*n--
 		}
 	}
-	cs, sn := math.Cos(q.a), math.Sin(q.a)
-	fw, lat := q.vx*cs+q.vy*sn, -q.vx*sn+q.vy*cs
-	top := rcMax
-	if q.off {
-		top = 0.95
+	if q.air > 0 {
+		if q.air--; q.air == 0 {
+			q.rest = rcRest
+			g.fx.Burst(q.x, q.y+5, 6, 0.8, "wl")
+		}
 	}
-	if q.boost > 0 {
-		q.boost--
-		top = 3.1
-		fw += 0.12
-		g.fx.Burst(q.x-cs*9, q.y-sn*9, 1, 0.7, "roy")
+	if g.state == 0 {
+		return
 	}
+	if g.state == 2 { // เข้าเส้นแล้วพุ่งต่อเอง
+		q.x += 1.6
+		q.tilt *= 0.9
+		return
+	}
+	dx, dy := in.X(), 0.0
+	if in.Held[kUp] {
+		dy--
+	}
+	if in.Held[kDown] {
+		dy++
+	}
+	sp := 2.3
 	if q.spin > 0 {
-		q.spin--
-		q.a += 0.34
-		fw *= 0.94
-		lat *= 0.94
-	} else {
-		gas := in.Held[kA] || in.Held[kUp]
-		switch {
-		case gas:
-			fw += 0.055 * clamp(1.25-fw/top, 0, 1)
-		case in.Held[kDown]:
-			fw = math.Max(fw-0.09, -0.7)
-		default:
-			fw = approach(fw, 0, 0.018)
-		}
-		if gas && in.Held[kDown] {
-			fw = math.Max(fw-0.05, 0)
-		}
-		q.a += in.X() * 0.062 * clamp(fw/1.1, -1, 1) * (1.12 - 0.12*fw/rcMax)
+		sp = 0.8
 	}
-	if fw > top {
-		fw = approach(fw, top, 0.05)
-	}
-	grip := 0.17
-	if q.off {
-		grip = 0.1
-	}
-	lat *= 1 - grip
-	cs, sn = math.Cos(q.a), math.Sin(q.a)
-	// ความเร็วตามทิศใหม่ผสมของเดิม รถจึงไถลเล็กน้อยตอนเลี้ยว
-	vx, vy := cs*fw-sn*lat, sn*fw+cs*lat
-	q.vx, q.vy = q.vx+(vx-q.vx)*(0.35), q.vy+(vy-q.vy)*0.35
-	q.x, q.y = q.x+q.vx, q.y+q.vy
-	if q.x < 8 || q.x > W-8 {
-		q.x, q.vx = clamp(q.x, 8, W-8), -q.vx*0.4
-	}
-	if q.y < 8 || q.y > rcH-8 {
-		q.y, q.vy = clamp(q.y, 8, rcH-8), -q.vy*0.4
-	}
-	if slip := abs(-q.vx*sn + q.vy*cs); (slip > 0.5 || q.spin > 0) && g.t%2 == 0 {
-		g.skid = append(g.skid, [3]float64{q.x - cs*5, q.y - sn*5, float64(g.t)})
-		if len(g.skid) > 140 {
-			g.skid = g.skid[1:]
-		}
-	}
-	// หาจุดใกล้สุดเฉพาะแถวเดิม ตัดสนามจึงไม่ได้ระยะ
-	n := len(g.road.p)
-	bd, bi := 1e9, 0
-	for k := -8; k <= 12; k++ {
-		p := g.road.p[(q.idx+k+n)%n]
-		if d := math.Hypot(p[0]-q.x, p[1]-q.y); d < bd {
-			bd, bi = d, k
-		}
-	}
-	lap := floorDiv(q.prog, n)
-	q.idx, q.prog = (q.idx+bi+n)%n, q.prog+bi
-	q.off = bd > rcHalf+2
-	if now := floorDiv(q.prog, n); now > lap && q.end == 0 {
-		if now > 0 && now > lap {
-			if q.bestLap == 0 || q.lapT < q.bestLap {
-				q.bestLap = q.lapT
-			}
-			if g.human(i) && now < rcLaps {
-				play("bell")
-				g.fx.Pop(q.x, q.y-14, fmt.Sprintf(T("รอบ %d/%d", "Lap %d/%d"), now+1, rcLaps), g.col(i))
+	q.y = clamp(q.y+dy*sp, rcY0+8, rcY1-8)
+	q.tilt += (dy*0.2 - q.tilt) * 0.25
+	if g.vs { // แข่งกัน ขับสะอาดจะค่อยๆ นำ คนตามหลังมากได้ลมช่วย
+		o := &g.c[1-p]
+		if q.push != 0 {
+			s := clamp(q.push, -1.6, 0.8)
+			q.push -= s
+			q.x += s
+		} else if q.spin == 0 {
+			q.x += 0.035
+			if o.x-q.x > 90 {
+				q.x += 0.05
 			}
 		}
-		q.lapT = 0
-		if now >= rcLaps {
-			g.fin++
-			q.end = g.t
-			play("life")
-			g.fx.Burst(q.x, q.y, 30, 2.4, "yowmc")
-		}
-	}
-	if bd > 58 { // หลงออกไปไกล ยกกลับมาที่ถนน
-		if q.lost++; q.lost > 70 {
-			a := g.road.a[q.idx]
-			q.x, q.y, q.a = g.road.p[q.idx][0], g.road.p[q.idx][1], a
-			q.vx, q.vy, q.lost, q.inv = 0, 0, 0, 60
-			g.fx.Burst(q.x, q.y, 14, 1.5, "wcy")
-			play("revive")
-		}
+		q.x = clamp(q.x, 40, 330)
 	} else {
-		q.lost = 0
+		q.x = clamp(q.x+dx*1.5, 46, 260)
 	}
-	if in.Hit[kB] && q.item != 0 && q.spin == 0 && q.end == 0 {
-		switch q.item {
-		case 'p':
-			q.boost = 62
-			play("dash")
-		case 'b':
-			g.peel = append(g.peel, rcPeel{x: q.x - cs*13, y: q.y - sn*13})
-			play("place")
-		case 's':
-			q.shield = 420
-			play("power")
-		}
-		q.item = 0
+	if in.Hit[kA] && q.air == 0 && q.rest == 0 && q.spin == 0 {
+		q.air = rcAir
+		play("jump")
+	}
+	if in.Hit[kB] && q.horn == 0 {
+		g.honk(p)
+	}
+	if q.turbo > 0 && g.st%2 == 0 {
+		g.fx.Burst(q.x-16, q.y, 1, 0.8, "roy")
 	}
 }
 
-func floorDiv(a, b int) int {
-	if a < 0 {
-		return -((-a + b - 1) / b)
-	}
-	return a / b
-}
-
-// bump รถชนกันแล้วเด้งออก
-func (g *raceGame) bump() {
-	for i := range g.c {
-		for j := i + 1; j < 4; j++ {
-			a, b := &g.c[i], &g.c[j]
-			dx, dy := b.x-a.x, b.y-a.y
-			d := math.Hypot(dx, dy)
-			if d >= 13 || d == 0 {
+// honk บีบแตร รถข้างหน้าหลบให้ ควายวิ่งหนี
+func (g *raceGame) honk(p int) {
+	q := &g.c[p]
+	q.horn = 100
+	play("horn")
+	for i := range g.ob {
+		o := &g.ob[i]
+		if o.x < q.x || o.x > q.x+230 {
+			continue
+		}
+		switch o.kind {
+		case 't', 'T':
+			if abs(o.y-q.y) > 24 || o.ty != o.y {
 				continue
 			}
-			dx, dy = dx/d, dy/d
-			k := (13 - d) / 2
-			a.x, a.y, b.x, b.y = a.x-dx*k, a.y-dy*k, b.x+dx*k, b.y+dy*k
-			rel := (b.vx-a.vx)*dx + (b.vy-a.vy)*dy
-			if rel < 0 {
-				a.vx, a.vy, b.vx, b.vy = a.vx+dx*rel*0.8, a.vy+dy*rel*0.8, b.vx-dx*rel*0.8, b.vy-dy*rel*0.8
-				if rel < -0.6 {
-					play("clink")
-					g.fx.Burst((a.x+b.x)/2, (a.y+b.y)/2, 4, 1, "yw")
+			l := int((o.y - rcY0) / rcLane)
+			for _, k := range []int{l + 1, l - 1} {
+				free := k >= 0 && k < 4
+				for j := range g.ob {
+					if v := &g.ob[j]; j != i && abs(v.x-o.x) < 70 && free && abs(v.ty-laneY(k)) < 24 {
+						free = false
+					}
 				}
-				if a.shield > 0 && b.shield == 0 && b.inv == 0 { // เกราะชนใครคนนั้นหมุน
-					g.spinOut(j)
-				} else if b.shield > 0 && a.shield == 0 && a.inv == 0 {
-					g.spinOut(i)
+				if m := &g.c[1-p]; free && g.up(1-p) && abs(m.y-laneY(k)) < 24 { // ไม่ไล่ไปขวางเพื่อน
+					free = false
+				}
+				if free {
+					o.ty = laneY(k)
+					break
 				}
 			}
+		case 'b':
+			o.run = 60
 		}
 	}
 }
 
-// drive คนขับที่เป็นเครื่อง sp คือสัดส่วนความเร็วสูงสุด
-func (g *raceGame) drive(i int, sp float64, skill int) (p Pad) {
-	q := &g.c[i]
-	n := len(g.road.p)
-	v := math.Hypot(q.vx, q.vy)
-	k := (q.idx + 6 + int(v*3.4)) % n
-	side := q.side
-	for _, e := range g.peel { // หลบเปลือกกล้วย
-		a := g.road.a[q.idx]
-		dx, dy := e.x-q.x, e.y-q.y
-		if f := dx*math.Cos(a) + dy*math.Sin(a); f > 0 && f < 60 {
-			l := (e.x-g.road.p[q.idx][0])*-math.Sin(a) + (e.y-g.road.p[q.idx][1])*math.Cos(a)
-			if abs(l-side) < 11 {
-				side = l + 14
-				if l > 0 {
-					side = l - 14
-				}
-			}
+func (g *raceGame) hit(p int, o *rcObs) {
+	q := &g.c[p]
+	if q.turbo > 0 || q.shield {
+		if q.turbo == 0 {
+			q.shield, q.inv = false, 60
+		}
+		play("crack")
+		g.fx.Burst(o.x, o.y, 14, 2, "yowg")
+		if o.kind == 'b' {
+			o.run = 60
+			q.inv = max(q.inv, 40)
+			return
+		}
+		o.gone = true
+		q.score += 20
+		return
+	}
+	q.spin, q.inv, q.air = 40, 130, 0
+	q.hits++
+	g.shake = 8
+	play("hurt")
+	g.fx.Burst(q.x+8, q.y, 14, 1.8, "ywor")
+	if o.kind != 'b' && o.kind != 't' && o.kind != 'T' {
+		o.gone = true
+	}
+	if g.vs {
+		q.push = -48
+		return
+	}
+	if q.hp--; q.hp <= 0 {
+		q.out = true
+		play("boom")
+		g.fx.Burst(q.x, q.y, 34, 2.6, "yorwg")
+		if o := &g.c[1-p]; !o.out && !g.half {
+			g.fx.Pop(q.x, q.y-16, T("รอที่ครึ่งทาง", "Back at halfway"), cP[p])
 		}
 	}
-	a := g.road.a[k]
-	side = clamp(side-clamp(g.road.k[k]*-9, -9, 9), -13, 13) // ตัดเข้าโค้งใน
-	tx, ty := g.road.p[k][0]-math.Sin(a)*side, g.road.p[k][1]+math.Cos(a)*side
-	d := angDiff(math.Atan2(ty-q.y, tx-q.x), q.a)
-	p.Held[kLeft], p.Held[kRight] = d < -0.05, d > 0.05
-	p.Held[kA] = v < rcMax*sp || q.boost > 0
-	if abs(d) > 0.75 && v > 1.2 {
-		p.Held[kA], p.Held[kDown] = false, true
-	}
-	if q.item != 0 && g.t%40 == i*9 {
-		switch q.item {
-		case 'p':
-			p.Hit[kB] = abs(g.road.k[k]) < 0.25 && abs(d) < 0.3 && !q.off
-		case 'b':
-			for j := range g.c {
-				if b := q.prog - g.c[j].prog; j != i && b > 2 && b < 26 {
-					p.Hit[kB] = true
-				}
-			}
-			p.Hit[kB] = p.Hit[kB] || g.r.N(12) == 0 && skill > 0
-		default:
-			p.Hit[kB] = true
-		}
-	}
-	return
 }
+
+// stepRoad ของบนถนนเลื่อนเข้ามา แล้วดูว่าใครชนหรือเก็บอะไร
+func (g *raceGame) stepRoad() {
+	for i := range g.ob {
+		o := &g.ob[i]
+		o.x -= g.v - o.v*g.v/rcRoads[g.road].v
+		if o.kind == 'b' {
+			s := 1.0
+			if o.run > 0 {
+				o.run--
+				s = 3.2
+			}
+			if g.state != 0 {
+				o.y += o.vy * s
+			}
+			o.ty = o.y
+		} else if o.y != o.ty {
+			o.y += clamp(o.ty-o.y, -1.3, 1.3)
+		}
+		if g.state != 1 || o.gone {
+			continue
+		}
+		low := o.kind != 't' && o.kind != 'T' && o.kind != 'b' // ของเตี้ย กระโดดข้ามได้
+		for p := range g.c {
+			q := &g.c[p]
+			if q.out || q.inv > 0 && q.turbo == 0 || low && q.air > 0 || o.gone {
+				continue
+			}
+			if abs(o.x-q.x) < o.hw+11 && abs(o.y-q.y) < o.hh+6 {
+				g.hit(p, o)
+			}
+		}
+	}
+	k := 0
+	for _, o := range g.ob {
+		if !o.gone && o.x > -50 && o.y > 20 && o.y < H+30 {
+			g.ob[k] = o
+			k++
+		}
+	}
+	g.ob = g.ob[:k]
+	k = 0
+	for _, e := range g.it {
+		e.x -= g.v
+		for p := range g.c {
+			if q := &g.c[p]; !q.out && !e.gone && g.state == 1 && abs(e.x-q.x) < 19 && abs(e.y-q.y) < 15 {
+				e.gone = true
+				g.take(p, e)
+			}
+		}
+		if !e.gone && e.x > -20 {
+			g.it[k] = e
+			k++
+		}
+	}
+	g.it = g.it[:k]
+}
+
+func (g *raceGame) take(p int, e rcItem) {
+	q := &g.c[p]
+	g.fx.Burst(e.x, e.y, 6, 1.2, "yw")
+	switch e.kind {
+	case 's':
+		q.star++
+		q.score += 10
+		if g.vs {
+			q.push += 0.8 // เก็บดาวได้ขยับนำนิดหน่อย
+		}
+		play("glow")
+	case 'h':
+		q.hp = min(g.maxHP(), q.hp+1)
+		play("life")
+		g.fx.Pop(q.x, q.y-16, T("หัวใจ +1", "+1 heart"), cP[p])
+	case 'p':
+		q.turbo = 200
+		if g.vs {
+			q.push = max(q.push, 0) + 34
+		}
+		play("dash")
+		g.fx.Pop(q.x, q.y-16, T("พริกติดไฟ ชนได้เลย", "Chili power, smash!"), cGold)
+	case 'g':
+		q.shield = true
+		play("power")
+		g.fx.Pop(q.x, q.y-16, T("เกราะกันชน", "Shield"), pal['c'])
+	}
+}
+
+// ---------- เครื่องขับ ----------
 
 func (g *raceGame) Bot(b *cpu) Pad { return g.think(b, 1) }
 
 func (g *raceGame) think(b *cpu, p int) Pad {
-	return g.drive(p, []float64{0.78, 0.9, 1.05}[b.skill], b.skill)
-}
-
-func (g *raceGame) finish() {
-	c := &g.c
-	r := &Result{Win: 3}
-	switch {
-	case g.vs:
-		if c[0].pts > c[1].pts {
-			r.Win = 0
-		} else if c[1].pts > c[0].pts {
-			r.Win = 1
+	return b.lag([]int{20, 10, 3}[b.skill], func() (h [kCount]bool) {
+		q := &g.c[p]
+		if g.state != 1 || q.out {
+			return
 		}
-	case g.alone:
-		r.Win = 2
-		for i := 1; i < 4; i++ {
-			if c[i].pts > c[0].pts {
-				r.Win = -1
+		see := []float64{75, 110, 150}[b.skill] // มองไปข้างหน้ากี่เฟรม
+		best, by, soon := 1e9, q.y, 1e9
+		for ty := rcY0 + 10; ty <= rcY1-10; ty += 10 {
+			cost, first := abs(ty-q.y)*0.02, 1e9
+			for i := range g.ob {
+				o := &g.ob[i]
+				cs := g.v - o.v*g.v/rcRoads[g.road].v
+				if cs <= 0 {
+					continue
+				}
+				in, out := (o.x-q.x-o.hw-13)/cs, (o.x-q.x+o.hw+13)/cs
+				if out < 0 || in > see {
+					continue
+				}
+				for t := math.Max(0, in); t <= out; t += 3 {
+					oy := o.ty
+					if o.kind == 'b' {
+						oy = o.y + o.vy*t
+					}
+					if abs(approach(q.y, ty, 2.2*t)-oy) < o.hh+9 {
+						cost += 90 / (t + 12)
+						first = math.Min(first, t)
+						break
+					}
+				}
+			}
+			for _, e := range g.it {
+				if t := (e.x - q.x) / math.Max(g.v, 1); t > 0 && t < 80 && abs(e.y-ty) < 12 {
+					w := 0.12
+					if e.kind != 's' {
+						w = 0.8
+					}
+					cost -= w
+				}
+			}
+			if m := &g.c[1-p]; !m.out && abs(m.x-q.x) < 34 && abs(m.y-ty) < 18 {
+				cost += 0.7
+			}
+			if cost < best {
+				best, by, soon = cost, ty, first
 			}
 		}
-	default:
-		r.Win = -1
-		if c[0].pts+c[1].pts >= c[2].pts+c[3].pts {
-			r.Win = 2
-		}
-		r.Lines = append(r.Lines, [3]string{T("ทีมแมลงได้ ", "Bug team scored ") + fmt.Sprint(c[2].pts+c[3].pts), "", ""})
-	}
-	sec := func(n int) string {
-		if n == 0 {
-			return "-"
-		}
-		return fmt.Sprintf("%.1f", float64(n)/60)
+		h[kUp], h[kDown] = by < q.y-3, by > q.y+3
+		h[kA] = soon < 12
+		h[kB] = b.skill > 0 && soon < 60 && q.horn == 0
+		return
+	})
+}
+
+func (g *raceGame) finish(w int) {
+	a, b := &g.c[0], &g.c[1]
+	r := &Result{Win: w}
+	if g.vs {
+		r.Lines = append(r.Lines, [3]string{T("ชนะกี่เส้นทาง", "Roads won"), fmt.Sprint(a.won), fmt.Sprint(b.won)})
+	} else {
+		r.BestID, r.Score = "race", a.score+b.score
+		r.Lines = append(r.Lines, [3]string{T("คะแนน", "Score"), fmt.Sprint(a.score), fmt.Sprint(b.score)})
 	}
 	r.Lines = append(r.Lines,
-		[3]string{T("แต้มรวม", "Points"), fmt.Sprint(c[0].pts), fmt.Sprint(c[1].pts)},
-		[3]string{T("ชนะกี่สนาม", "Races won"), fmt.Sprint(c[0].won), fmt.Sprint(c[1].won)},
-		[3]string{T("รอบเร็วสุด (วินาที)", "Best lap (sec)"), sec(c[0].bestLap), sec(c[1].bestLap)})
+		[3]string{T("ดาว", "Stars"), fmt.Sprint(a.star), fmt.Sprint(b.star)},
+		[3]string{T("ชนกี่ครั้ง", "Crashes"), fmt.Sprint(a.hits), fmt.Sprint(b.hits)})
 	g.done = r
 }
 

@@ -774,3 +774,8 @@ func (g *rocketGame) think(b *cpu, p int) Pad {
 		return
 	})
 }
+
+// angDiff มุม a ลบ b ในช่วง -pi ถึง pi
+func angDiff(a, b float64) float64 {
+	return math.Remainder(a-b, 2*math.Pi)
+}

@@ -21,7 +21,7 @@ func TestWriteIcon(t *testing.T) {
 		png.Encode(&b, im)
 		blobs = append(blobs, b.Bytes())
 	}
-	os.WriteFile(dir+"/talapkhu.png", blobs[len(blobs)-1], 0o644)
+	os.WriteFile(dir+"/"+appSlug+".png", blobs[len(blobs)-1], 0o644)
 	var o bytes.Buffer
 	binary.Write(&o, binary.LittleEndian, []uint16{0, 1, uint16(len(blobs))})
 	off := 6 + 16*len(blobs)
@@ -35,5 +35,5 @@ func TestWriteIcon(t *testing.T) {
 	for _, b := range blobs {
 		o.Write(b)
 	}
-	os.WriteFile(dir+"/talapkhu.ico", o.Bytes(), 0o644)
+	os.WriteFile(dir+"/"+appSlug+".ico", o.Bytes(), 0o644)
 }

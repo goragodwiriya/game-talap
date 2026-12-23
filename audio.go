@@ -199,6 +199,7 @@ var sfxDefs = map[string]func() []byte{
 	"clear":   arp('q', 0.11, "a4", "c#5", "e5", "f#5", "a5", "c#6", "e6"),
 	"over":    arp('q', 0.17, "a4", "g4", "e4", "d4", "a3"),
 	"warn":    arp('s', 0.12, "f5", "c5", "f5", "c5"),
+	"horn":    arp('s', 0.09, "a4", "c#5", "a4"),
 	"twang":   sweep('q', 210, 190, 0.05, 0.1),
 	"revive":  arp('t', 0.06, "e4", "a4", "c#5", "e5"),
 }

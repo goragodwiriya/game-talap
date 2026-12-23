@@ -2,103 +2,67 @@ package main
 
 import (
 	"fmt"
-	"image/color"
 	"math"
 )
 
 // ---------- วาดเกมตุ๊กตุ๊กซิ่ง ----------
 
-var rcCol = [4]color.RGBA{cP[0], cP[1], rgb(0x7ad860), rgb(0x60b0ff)}
-
-func (g *raceGame) col(i int) color.RGBA { return rcCol[i] }
-
-type rcDeco struct {
-	x, y float64
-	kind int
+// พื้นถนน กว้างหนึ่งจอพอดีและต่อกันได้ทั้งซ้ายขวา จึงเลื่อนวนได้ไม่รู้จบ
+var rcLook = []struct {
+	grass, dark, road, edge uint32
+	tint                    uint32 // สีของต้นไม้ข้างทาง
+	deco                    string // f พุ่มไม้ r หิน b ร่ม s เจดีย์ h กองฟาง
+}{
+	{0x8ccc58, 0x58a448, 0x9c8c88, 0xe8d8a8, 0xffffff, "fffhhr"},
+	{0x7cc070, 0x4a9468, 0x908a98, 0xf0e0b8, 0xffffff, "ffffrb"},
+	{0xe0bc84, 0xc89a68, 0x8c8494, 0xfff0d0, 0xfff0d0, "bbbbfr"},
+	{0x4e9c5c, 0x2c6c4c, 0x7c7c88, 0xc8c090, 0xa8d8b0, "ffffff"},
+	{0x3a4c80, 0x24305c, 0x5c5880, 0xb8a8d8, 0x8090c8, "bbffbs"},
+	{0xecb070, 0xc4784c, 0x907488, 0xffe8c0, 0xffd8a8, "ffhsfr"},
 }
 
-var rcDecos [][]rcDeco
-
 func init() {
-	pal4 := [][4]uint32{ // หญ้า หญ้าเข้ม ถนน ขอบถนน
-		{0x7cc456, 0x4e9c48, 0x8a8494, 0xe8d8b0},
-		{0x86c06a, 0x4a9080, 0x9c8470, 0xf0e0b8},
-		{0x3a4c80, 0x24305c, 0x5c5880, 0xb8a8d8},
-		{0xe8b070, 0xc07c50, 0x8c7080, 0xffe8c0},
-	}
-	for n := range rcTracks {
+	const top, bot = rcY0 - 30, rcY1 - 30 // ภาพเริ่มใต้แถบสถานะ
+	for n, k := range rcLook {
 		n := n
-		tr := rcRoads[n]
-		c0, c1, rd, sh := hx(pal4[n][0]), hx(pal4[n][1]), hx(pal4[n][2]), hx(pal4[n][3])
-		const gw, gh = int(W/2) + 2, int(rcH/2) + 2
-		var dg []float32
-		var ig []int16
-		raster(fmt.Sprint("road", n), W, rcH, 3, func(x, y float64) (F3, float64) {
-			if dg == nil {
-				dg, ig = make([]float32, gw*gh), make([]int16, gw*gh)
-				for j := 0; j < gh; j++ {
-					for i := 0; i < gw; i++ {
-						d, k := tr.dist(float64(i*2), float64(j*2))
-						dg[j*gw+i], ig[j*gw+i] = float32(d), int16(k)
-					}
-				}
-			}
-			u, v := x/2, y/2
-			i, j := int(u), int(v)
-			fu, fv := u-float64(i), v-float64(j)
-			at := func(i, j int) float64 { return float64(dg[j*gw+i]) }
-			d := (at(i, j)*(1-fu)+at(i+1, j)*fu)*(1-fv) + (at(i, j+1)*(1-fu)+at(i+1, j+1)*fu)*fv
-			k := int(ig[int(v+0.5)*gw+int(u+0.5)])
-			nz := vnoise(x*0.05, y*0.05)*0.6 + vnoise(x*0.35, y*0.35)*0.4
+		c0, c1, rd, sh := hx(k.grass), hx(k.dark), hx(k.road), hx(k.edge)
+		wrap := func(f func(x, y float64) float64, x, y float64) float64 { // ลบรอยต่อซ้ายขวา
+			t := clamp((x-(W-70))/70, 0, 1)
+			return f(x, y)*(1-t) + f(x-W, y)*t
+		}
+		big := func(x, y float64) float64 { return vnoise(x*0.05+40, y*0.05)*0.6 + vnoise(x*0.35+400, y*0.35)*0.4 }
+		fine := func(x, y float64) float64 { return vnoise(x*1.3+900, y*0.8+30) }
+		raster(fmt.Sprint("road", n), W, 240, 3, func(x, y float64) (F3, float64) {
+			nz, fz := wrap(big, x, y), wrap(fine, x, y)
 			c := c0.mix(c1, clamp(nz*1.5-0.35, 0, 1))
-			if t := vnoise(x*1.3, y*0.7+30); t > 0.75 {
-				c = c.mix(F3{1, 1, 0.8}, (t-0.75)*0.9)
+			if fz > 0.74 {
+				c = c.mix(F3{1, 1, 0.8}, (fz-0.74)*0.9)
 			}
-			edge := func(r float64) float64 { return clamp((r-d)*3+0.5, 0, 1) }
-			c = c.mix(hx(0x201828), 0.35*clamp(1-(d-rcHalf-4)/7, 0, 1)) // เงาข้างถนน
-			c = c.mix(sh.mix(c1, 0.25*nz), edge(rcHalf+4.5))
-			// ขอบทางแดงขาวตรงโค้ง
-			if abs(tr.k[k]) > 0.3 {
-				q := hx(0xfff8f0)
-				if k/2%2 == 0 {
-					q = hx(0xe84848)
+			if n == 0 && (y < 26 || y > 214) && int(x/8)%2 == 0 { // แถวกล้าข้าว
+				c = c.mix(hx(0x3c9440), 0.28*clamp(1-abs(math.Mod(x, 8)-4)/4, 0, 1)*2)
+			}
+			if n == 1 { // คลองด้านล่าง
+				e := y - 219 - 2*math.Sin(x/W*2*math.Pi*3)
+				c = c.mix(hx(0xf0e0b0), clamp(e+4, 0, 1)*0.8)
+				w := hx(0x3c9cc8).mix(hx(0xb8f0f8), clamp(math.Sin(x/W*2*math.Pi*12+y*0.9)*2-1.2, 0, 1)*0.7)
+				c = c.mix(w, clamp(e, 0, 1))
+			}
+			d := math.Max(top-y, y-bot) // ระยะพ้นขอบถนน ติดลบคืออยู่ในถนน
+			c = c.mix(hx(0x201828), 0.35*clamp(1-(d-4)/6, 0, 1))
+			c = c.mix(sh.mix(c1, 0.25*nz), clamp((4.5-d)*3, 0, 1))
+			r := rd.mix(F3{1, 1, 1}, 0.12*(fz-0.3)+0.05)
+			r = r.mix(hx(0x2c2438), 0.25*clamp(1+d/12, 0, 1))
+			c = c.mix(r, clamp(-d*3+0.5, 0, 1))
+			if e := abs(d + 3); e < 1.3 {
+				c = c.mix(hx(0xfff4d0), 0.75*clamp((1.3-e)*2, 0, 1))
+			}
+			for l := 1.0; l < 4; l++ { // เส้นแบ่งเลน
+				if e := abs(y - top - l*rcLane); e < 1.4 && int(x/20)%2 == 0 {
+					c = c.mix(hx(0xfff4d0), 0.55*clamp((1.4-e)*2, 0, 1))
 				}
-				c = c.mix(q, edge(rcHalf+2.4))
-			}
-			r := rd.mix(F3{1, 1, 1}, 0.10*(vnoise(x*1.6, y*1.6)-0.3)+0.10*(1-d/rcHalf))
-			r = r.mix(hx(0x2c2438), 0.22*math.Pow(clamp(d/rcHalf, 0, 1), 3))
-			c = c.mix(r, edge(rcHalf))
-			if d < 1.5 && k%8 < 4 {
-				c = c.mix(hx(0xfff4d0), 0.7*clamp((1.5-d)*2, 0, 1))
-			}
-			// เส้นสตาร์ตลายหมากรุก
-			a := tr.a[0]
-			dx, dy := x-tr.p[0][0], y-tr.p[0][1]
-			f, l := dx*math.Cos(a)+dy*math.Sin(a), -dx*math.Sin(a)+dy*math.Cos(a)
-			if abs(f) < 4 && abs(l) < rcHalf {
-				q := hx(0xffffff)
-				if (int(f/2+20)+int(l/2+50))%2 == 0 {
-					q = hx(0x241c30)
-				}
-				c = q
 			}
 			return c, 1
 		})
-		var ds []rcDeco
-		for i := 0; i < 500 && len(ds) < 34; i++ {
-			x, y := 6+hash2(i, n*7+1)*(W-12), 8+hash2(i, n*7+2)*(rcH-16)
-			if d, _ := tr.dist(x, y); d < rcHalf+17 {
-				continue
-			}
-			ok := true
-			for _, o := range ds {
-				ok = ok && math.Hypot(o.x-x, o.y-y) > 19
-			}
-			if ok {
-				ds = append(ds, rcDeco{x, y, int(hash2(i, n*7+3) * 10)})
-			}
-		}
-		rcDecos = append(rcDecos, ds)
 	}
 	// ตุ๊กตุ๊กมองจากบน หันหัวไปทางขวา
 	body := [4]Mat{mTeam[0], mTeam[1], mt(0x226a3a, 0x6cc04a, 0xe0f890, 3).Spec(0.5), mt(0x16305e, 0x3c78c4, 0xa8e0ff, 3).Spec(0.6)}
@@ -121,6 +85,63 @@ func init() {
 			}
 		})
 	}
+	def("cone", -8, -13, 8, 7, func(p *Paint) {
+		o := mt(0xa83c10, 0xff7a28, 0xffc890, 2.4).Spec(0.6)
+		p.Add(box(0, 3.6, 6.4, 2.2, 1.2), mt(0x8c3010, 0xe86020, 0xffb070, 1.4))
+		p.Add(poly(0.8, -4.2, 3, -1, -10.4, 1, -10.4, 4.2, 3), o)
+		p.Add(both(poly(0.8, -4.2, 3, -1, -10.4, 1, -10.4, 4.2, 3), box(0, -3.4, 6, 1.5, 0)), mWhite)
+	})
+	def("block", -7, -37, 7, 37, func(p *Paint) { // แผงกั้นสองช่อง
+		for _, y := range []float64{-26, 26} {
+			p.Add(box(0, y, 5.6, 2.2, 1), mWoodD)
+		}
+		p.Add(box(0, 0, 3.4, 34, 1.4), mWhite)
+		for i := -3.0; i <= 3; i++ {
+			p.Add(both(box(0, 0, 3.4, 34, 1.4), poly(0, -4, i*10-5, 4, i*10-1, 4, i*10+4, -4, i*10)), mRed)
+		}
+		for _, y := range []float64{-33, 33} {
+			p.Add(circ(0, y, 2.6), mt(0xc06010, 0xffc030, 0xfff8c0, 2).Spec(1))
+		}
+	})
+	def("truck", -28, -13, 27, 13, func(p *Paint) { // รถสองแถวขนทุเรียน มองจากบน
+		for _, x := range []float64{-16, 14} {
+			for _, y := range []float64{-9.6, 9.6} {
+				p.Add(box(x, y, 4, 1.7, 0.8), mTread)
+			}
+		}
+		b := mt(0x14586c, 0x30a8b8, 0xb0f8f0, 3).Spec(0.6)
+		p.Add(box(0, 0, 25, 9.4, 3), b)
+		p.Add(box(-9, 0, 14.4, 7.6, 1), mWoodD)
+		for i, q := range [][2]float64{{-19, -3.4}, {-12, -3.8}, {-5, -3.2}, {1, -3.8}, {-18, 3.6}, {-11, 3.4}, {-4, 3.8}, {1.4, 3}} {
+			p.Add(rough(circ(q[0], q[1], 3.7), 0.7, 2.4), mt(0x4c6018, 0xa8b838, 0xf0f088, 2.4+float64(i%2)*0.4))
+		}
+		p.Add(box(14, 0, 2, 7, 1), mt(0x3c70a0, 0xa0dcf8, 0xf0ffff, 1).Spec(0.8))
+		p.Add(box(9.4, 0, 3, 7.4, 1.2), b)
+		for _, s := range []float64{-1, 1} {
+			p.Add(circ(24.4, s*6, 1.3), mt(0xffe890, 0xfffce0, 0xffffff, 0))
+			p.Add(box(-25.4, s*6.6, 0.7, 1.4, 0.4), mRed)
+		}
+	})
+	def("kwai", -19, -12, 20, 12, func(p *Paint) { // ควายมองจากบน หันหัวไปทางขวา
+		m := mt(0x2c2838, 0x6c6478, 0xb4a8b8, 5).Spec(0.25)
+		p.Add(limb(-14, 0, -18, 2, 0.8, 0.6), m)
+		p.Add(join(2.4, ell(-5, 0, 10.4, 7.4, 0), ell(4, 0, 6, 5.6, 0)), m)
+		for _, s := range []float64{-1, 1} { // เขาโค้งไปด้านหลัง
+			p.Add(join(0.8, limb(10.4, s*2.6, 9, s*8, 1.5, 1.2), limb(9, s*8, 3.6, s*10.6, 1.2, 0.4)), mt(0x6c5c50, 0xd8c8a8, 0xfff8e0, 1.4).Spec(0.5))
+			p.Add(ell(8, s*5, 2.6, 1.3, s*-0.5), mt(0x6c4450, 0xc88c90, 0xf0c0b8, 1))
+		}
+		p.Add(join(1.6, ell(11, 0, 4.4, 3.8, 0), ell(15.4, 0, 2.8, 2.8, 0)), m)
+		p.Add(ell(17, 0, 1.3, 2, 0), mt(0x503848, 0x907080, 0xd0b0b8, 1))
+		for _, s := range []float64{-1, 1} {
+			p.Add(circ(12, s*2.6, 1.2), mWhite)
+			p.Add(circ(12.4, s*2.6, 0.7), mInk)
+		}
+	})
+	def("hay", -14, -14, 14, 14, func(p *Paint) {
+		p.Add(rough(circ(0, 0, 11), 0.9, 1.6), mt(0xa87820, 0xf0c850, 0xfff8b0, 8))
+		p.Add(rough(circ(0, 0, 5), 0.6, 2), mt(0xc89030, 0xffe070, 0xfffcd0, 4))
+		p.Add(circ(0, 0, 1.2), mWoodD)
+	})
 	def("i_chili", -8, -9, 8, 9, func(p *Paint) {
 		p.Add(join(1.4, limb(-1, -3.4, 1.6, 1, 2.9, 2.6), limb(1.6, 1, -2.6, 6.6, 2.4, 0.4)), mt(0x9c1020, 0xf03828, 0xffa888, 2.6).Spec(1))
 		p.Add(join(0.6, ell(-1.4, -5, 2.8, 1.5, 0), limb(-1.4, -5, 0.6, -7.8, 0.8, 0.6)), gLeaf)
@@ -141,15 +162,6 @@ func init() {
 				p.Add(box(-3+float64(i%4)*2.7, -4.8+float64(i/4)*4, 1.35, 2, 0), mInk)
 			}
 		}
-	})
-	def("rcbox", -9, -9, 9, 9, func(p *Paint) { // กล่องของขวัญ
-		p.Add(box(0, 0, 6.6, 6.6, 1.8), mt(0xa02c78, 0xf460a8, 0xffc8e4, 4).Spec(0.7))
-		p.Add(box(0, 0, 1.4, 6.6, 0.4), mGold)
-		p.Add(box(0, 0, 6.6, 1.4, 0.4), mGold)
-		for _, s := range []float64{-1, 1} {
-			p.Add(ell(s*2.6, -1.2, 2.6, 1.5, s*0.5), mGold)
-		}
-		p.Add(circ(0, 0, 1.4), mGold)
 	})
 	for i, k := range [][2]uint32{{0xf05048, 0xfff4e0}, {0x40a0e0, 0xfff4e0}, {0xf0b030, 0xe85888}} {
 		a, b := k[0], k[1]
@@ -175,205 +187,292 @@ func init() {
 
 func (g *raceGame) Draw(c *Canvas) {
 	c.Cam(0, 0)
-	c.Rect(0, 0, W, rcTop, rgb(0x2a2048))
-	c.Cam(0, -rcTop)
-	c.Spr(fmt.Sprint("road", g.tr), 0, 0, SprOp{})
-	for _, s := range g.skid {
-		a := clamp(1-(float64(g.t)-s[2])/260, 0, 1)
-		c.Disc(s[0], s[1], 1.6, alpha(cInk, 0.32*a))
+	lk := rcLook[g.road]
+	c.Rect(0, 0, W, 31, rgb(0x2a2048))
+	if g.shake > 0 {
+		c.ShX, c.ShY = float64(g.st%3-1), float64(g.st/2%3-1)
 	}
-	night := g.tr == 2
-	for i, d := range rcDecos[g.tr] {
-		switch {
-		case d.kind < 5:
-			c.Shade(d.x+4, d.y+5, 11, 9, 0.5)
-			o := SprOp{Scale: 0.86, Ang: math.Sin(float64(g.st)/40+d.x) * 0.04}
-			if night {
-				o.Tint = rgb(0x8090c8)
+	off := math.Mod(g.d, W)
+	bg := fmt.Sprint("road", g.road)
+	c.Spr(bg, W-off-0.3, 30, SprOp{})
+	c.Spr(bg, -off, 30, SprOp{})
+	night := g.road == 4
+	tint := rgb(lk.tint)
+	for k := int(g.d/52) - 1; k <= int((g.d+W)/52)+1; k++ { // ของข้างทาง
+		for s := 0; s < 2; s++ {
+			h := hash2(k*2+s, g.road*7+3)
+			x := float64(k)*52 + h*30 - g.d + 10
+			y := 49 + hash2(k, s+9)*3
+			if s == 1 {
+				y = 250 + hash2(k, s+5)*8
+				if g.road == 1 { // ฝั่งคลองปล่อยโล่ง
+					continue
+				}
 			}
-			if g.tr == 3 {
-				o.Tint = rgb(0xffd8a8)
+			kind := lk.deco[int(h*97)%len(lk.deco)]
+			sw := math.Sin(float64(g.st)/40+float64(k)) * 0.04
+			switch kind {
+			case 'f':
+				c.Shade(x+4, y+5, 13, 10, 0.5)
+				c.Spr("foliage"+num(int(h*31)%3), x, y, SprOp{Ang: sw, Tint: tint})
+			case 'r':
+				c.Shade(x+3, y+4, 9, 7, 0.5)
+				c.Spr("rock"+num(int(h*31)%3), x, y, SprOp{Tint: tint})
+			case 'h':
+				c.Shade(x+3, y+4, 13, 11, 0.5)
+				c.Spr("hay", x, y, SprOp{Tint: tint, Scale: 0.9})
+			case 'b':
+				c.Shade(x+4, y+6, 14, 11, 0.55)
+				c.Spr("brolly"+num(int(h*31)%3), x, y, SprOp{Tint: tint})
+				if night {
+					c.Glow(x, y, 30, rgb(0xffb050), 0.4)
+				}
+			case 's':
+				if s == 0 {
+					c.Spr("stupa", x, y+16, SprOp{Scale: 0.62, Tint: tint})
+				}
 			}
-			c.Spr("foliage"+num(d.kind%3), d.x, d.y, o)
-		case d.kind < 7:
-			c.Shade(d.x+3, d.y+4, 8, 6, 0.5)
-			c.Spr("rock"+num(d.kind%3), d.x, d.y, SprOp{Scale: 0.9})
-		default:
-			c.Shade(d.x+4, d.y+6, 12, 10, 0.55)
-			c.Spr("brolly"+num(i%3), d.x, d.y, SprOp{Scale: 0.82})
 		}
 	}
-	if g.tr == 3 {
-		c.Shade(243, 128, 24, 9, 0.6)
-		c.Spr("stupa", 240, 126, SprOp{Scale: 0.5})
-	}
-	for _, p := range g.peel {
-		c.Shade(p.x+1, p.y+2, 6, 4, 0.5)
-		c.Spr("i_peel", p.x, p.y, SprOp{Scale: 0.8})
-	}
-	for i, b := range g.box {
-		if b.wait > 0 {
+	for _, m := range []float64{g.long / 2, g.long} { // เส้นครึ่งทางและเส้นชัย
+		x := m - g.d + 90
+		if g.vs && m != g.long || x < -20 || x > W+20 {
 			continue
 		}
-		s := 0.84 + 0.05*math.Sin(float64(g.st)/9+float64(i))
-		c.Shade(b.x+1, b.y+5, 7, 4, 0.5)
-		c.Glow(b.x, b.y, 16, cGold, 0.4)
-		c.Spr("rcbox", b.x, b.y, SprOp{Scale: s, Ang: math.Sin(float64(g.st)/22+float64(i)) * 0.2})
+		if m != g.long {
+			c.Rect(x-3, rcY0+1, 6, rcLane*4-2, alpha(cGold, 0.75))
+			continue
+		}
+		for i := 0; i < 20; i++ {
+			for j := 0; j < 2; j++ {
+				cl := rgb(0xfffaf0)
+				if (i+j)%2 == 0 {
+					cl = rgb(0x241c30)
+				}
+				c.Rect(x+float64(j)*8-8, rcY0+float64(i)*8, 8, 8, cl)
+			}
+		}
 	}
-	for i := 3; i >= 0; i-- {
-		g.drawCar(c, i)
+	tm := float64(g.st)
+	for i, e := range g.it {
+		if e.kind == 's' {
+			c.Shade(e.x+1, e.y+4, 5, 3, 0.4)
+			c.Glow(e.x, e.y, 11, cGold, 0.35)
+			c.Spr("i_star", e.x, e.y+math.Sin(tm/9+float64(i))*1.2, SprOp{Scale: 0.85})
+			continue
+		}
+		c.ItemIcon(map[byte]string{'h': "i_heart", 'p': "i_chili", 'g': "i_shield"}[e.kind], e.x, e.y, g.st)
+	}
+	for i := range g.ob {
+		if o := &g.ob[i]; o.kind != 'b' {
+			g.drawOb(c, o)
+		}
+	}
+	for i := range g.ob {
+		if o := &g.ob[i]; o.kind == 'b' {
+			g.drawOb(c, o)
+		}
+	}
+	for _, air := range []bool{false, true} {
+		for p := range g.c {
+			if q := &g.c[p]; !q.out && (q.air > 0) == air {
+				g.drawCar(c, p)
+			}
+		}
 	}
 	g.fx.Draw(c)
-	c.Cam(0, 0)
+	c.ShX, c.ShY = 0, 0
 	if night {
-		c.Rect(0, rcTop, W, H, alpha(rgb(0x182058), 0.18))
+		c.Rect(0, 30, W, H-30, alpha(rgb(0x182058), 0.16))
+	}
+	if g.road == 5 {
+		c.Rect(0, 30, W, H-30, alpha(rgb(0xff7030), 0.07))
 	}
 	c.Glow(60, 40, 260, rgb(0xffeaa0), 0.10)
-	c.Spr("vig", 0, 0, SprOp{Tint: rgb(0x140c30), Alpha: 0.8})
-	c.Box(0, rcTop-2, W, 2.6, 0, rgb(0x6c5a98), rgb(0x2c2050), 0, cInk, 0)
+	c.Spr("vig", 0, 0, SprOp{Tint: rgb(0x140c30), Alpha: 0.7})
+	c.Box(0, 28, W, 2.6, 0, rgb(0x6c5a98), rgb(0x2c2050), 0, cInk, 0)
 	g.hud(c)
-	if g.state == 0 && g.st > 20 { // ไฟสตาร์ต
-		c.Panel(196, 64, 88, 34, rgb(0x3c2f68), cGold)
-		for k := 0; k < 3; k++ {
-			x := 216 + float64(k)*24
-			on := g.st > 60+k*40
-			cl := rgb(0x4c3c50)
-			if on {
-				cl = []color.RGBA{rgb(0xff4c40), rgb(0xffa030), rgb(0xffe040)}[k]
-				c.Glow(x, 81, 26, cl, 0.8)
-			}
-			c.Disc(x, 81, 9, cInk)
-			c.Disc(x, 81, 7.6, cl)
-			c.Disc(x-2, 78.5, 2.4, alpha(cWhite, 0.5))
-		}
-		banner(c, fmt.Sprintf(T("สนาม %d  %s", "Race %d  %s"), g.tr+1, tt(rcTracks[g.tr].name)), T("กด A ค้างเพื่อเร่ง ซ้ายขวาเพื่อเลี้ยว B ใช้ของ", "Hold A to drive, left/right to steer, B uses your item"))
-	}
-	if g.state == 1 && g.st < 50 {
+	switch {
+	case g.state == 0:
+		s := T("ขึ้นลงเพื่อหลบ   A กระโดด   B บีบแตร", "Up/down to dodge   A hops   B honks")
+		banner(c, fmt.Sprintf(T("เส้นทาง %d  %s", "Road %d  %s"), g.road+1, tt(rcRoads[g.road].name)), s)
+	case g.state == 1 && g.st < 50:
 		c.Text(T("ไป!", "GO!"), 240, 150, 40-float64(g.st)*0.2, cGold, alCenter)
-	}
-	if g.state == 2 && !c.quiet {
-		g.table(c)
+	case g.state == 2 && g.vs:
+		s := T("เสมอกัน", "A tie")
+		if g.last < 2 {
+			s = fmt.Sprintf(T("%s เข้าเส้นชัยก่อน", "%s wins this road"), g.driver(c, g.last))
+		}
+		banner(c, s, fmt.Sprintf("%d : %d", g.c[0].won, g.c[1].won))
+	case g.state == 2:
+		banner(c, T("ถึงแล้ว!", "You made it!"), T("เก็บหัวใจเต็มแล้วไปต่อ", "Hearts refilled, on to the next road"))
+	case g.state == 3:
+		s := T("จบการเดินทาง", "End of the road")
+		if g.retry > 0 {
+			s = fmt.Sprintf(T("ลองเส้นทางนี้ใหม่ได้อีก %d ครั้ง", "Try this road again, %d left"), g.retry)
+		}
+		banner(c, T("รถพังหมดแล้ว", "Out of hearts"), s)
 	}
 }
 
 func (g *raceGame) driver(c *Canvas, i int) string {
-	if g.human(i) {
-		if i == 1 && c.who == plCPU {
-			return T("เครื่อง", "Computer")
-		}
-		if i == 1 {
-			return T("ผู้เล่น 2", "Player 2")
-		}
-		return T("ผู้เล่น 1", "Player 1")
+	if i == 1 && c.who == plCPU {
+		return T("เครื่อง", "Computer")
 	}
-	return [4]string{"", T("ยุงซิ่ง", "Zoomquito"), T("ตั๊กแตนเทอร์โบ", "Turbo Hopper"), T("ด้วงสายฟ้า", "Bolt Beetle")}[i]
+	return fmt.Sprintf(T("ผู้เล่น %d", "Player %d"), i+1)
 }
 
-// table ตารางผลหลังจบแต่ละสนาม
-func (g *raceGame) table(c *Canvas) {
-	k := clamp(float64(g.st)/14, 0, 1)
-	x, y := 125.0, 74-(1-k)*20
-	c.Box(x, y+3, 230, 124, 14, alpha(cInk, 0.7*k), alpha(cInk, 0.7*k), 0, cInk, 12)
-	c.Box(x, y, 230, 124, 14, alpha(rgb(0x5a3c8c), 0.94*k), alpha(rgb(0x241848), 0.96*k), 1.8, cGold, 0)
-	c.Text(tt(rcTracks[g.tr].name), 240, y+19, 14, cGold, alCenter)
-	for i, j := range g.order() {
-		yy := y + 40 + float64(i)*20
-		q := &g.c[j]
-		c.Text(num(i+1), x+20, yy, 13, []color.RGBA{cGold, pal['l'], rgb(0xf0a060), pal['g']}[i], alCenter)
-		c.Spr("tuk"+num(j), x+42, yy-4, SprOp{Scale: 0.9})
-		c.Text(g.driver(c, j), x+60, yy, 11.5, rcCol[j], alLeft)
-		c.Text(fmt.Sprintf("+%d", []int{5, 3, 2, 1}[i]), x+172, yy, 11, cWhite, alRight)
-		c.Text(num(q.pts), x+214, yy, 13, cGold, alRight)
+func (g *raceGame) drawOb(c *Canvas, o *rcObs) {
+	switch o.kind {
+	case 'c':
+		c.Shade(o.x+2, o.y+3, 7, 3.5, 0.6)
+		c.Spr("cone", o.x, o.y, SprOp{Scale: 1.05})
+	case 'k':
+		c.Shade(o.x+2, o.y+4, 11, 9, 0.6)
+		c.Spr("crate", o.x-9, o.y-9, SprOp{Scale: 1.12})
+	case 'r':
+		c.Shade(o.x+2, o.y+4, 11, 8, 0.6)
+		c.Spr("rock"+num(o.look%3), o.x, o.y, SprOp{Scale: 1.15})
+	case 'p':
+		c.Shade(o.x+1, o.y+2, 7, 5, 0.5)
+		c.Spr("i_peel", o.x, o.y, SprOp{Scale: 1.1})
+	case 'w':
+		c.Shade(o.x+4, o.y+3, 5, 36, 0.55)
+		c.Spr("block", o.x, o.y, SprOp{})
+	case 'b':
+		a := math.Pi / 2 * sgn(o.vy)
+		w := math.Sin(float64(g.st)/9) * 0.05
+		if o.run > 0 {
+			w = math.Sin(float64(g.st)/2) * 0.1
+			c.Text("!", o.x+13, o.y-8, 15, cGold, alCenter)
+		}
+		c.Shade(o.x+3, o.y+3, 11, 17, 0.6)
+		c.Spr("kwai", o.x, o.y, SprOp{Ang: a + w})
+	default:
+		n, l := "truck", 27.0
+		if o.kind == 't' {
+			n, l = "tuk"+num(2+o.look%2), 19
+		}
+		a := clamp((o.ty-o.y)*0.03, -0.3, 0.3)
+		c.Shade(o.x+3, o.y+5, l, 11, 0.6)
+		if g.road == 4 {
+			c.Glow(o.x+l+16, o.y, 26, rgb(0xffd070), 0.22)
+		}
+		sc := 1.0
+		if o.kind == 't' {
+			sc = 1.5
+		}
+		c.Spr(n, o.x, o.y, SprOp{Ang: a, Scale: sc})
+		if o.kind == 't' {
+			c.Spr([]string{"fly", "beetle"}[o.look%2], o.x-6, o.y, SprOp{Scale: 0.68})
+		}
+	}
+}
+
+func (g *raceGame) drawCar(c *Canvas, p int) {
+	q := &g.c[p]
+	z := 0.0
+	if q.air > 0 {
+		z = math.Sin(float64(q.air)/rcAir*math.Pi) * 20
+	}
+	c.Shade(q.x+3+z*0.3, q.y+5+z*0.2, 18-z*0.2, 11-z*0.15, 0.65-z*0.012)
+	y := q.y - z
+	a := q.tilt
+	if q.spin > 0 {
+		a = float64(40-q.spin) / 40 * 2 * math.Pi
+	}
+	if g.road == 4 {
+		c.Glow(q.x+44, q.y, 38, rgb(0xffd070), 0.24)
+	}
+	if q.turbo > 0 {
+		f := 1 + 0.2*math.Sin(float64(g.st))
+		c.Glow(q.x-20, y, 26, rgb(0xff7a20), 0.9)
+		c.Spr("puff", q.x-22, y, SprOp{Scale: 0.8 * f, Ang: float64(g.st)})
+		if q.turbo > 50 || q.turbo/5%2 == 0 {
+			c.Glow(q.x, y, 30, cGold, 0.5)
+		}
+	}
+	sc := 1.5 + z*0.008
+	o := SprOp{Ang: a, Scale: sc}
+	if q.inv > 0 && q.spin == 0 && q.inv/5%2 == 0 {
+		o.Alpha = 0.45
+	}
+	b := math.Sin(float64(g.d)/7+float64(p)) * 0.4 // รถสั่นนิดๆ ตอนวิ่ง
+	if q.shield {
+		c.Bubble(q.x, y, 21, g.st)
+	}
+	c.Spr("tuk"+num(p), q.x, y+b, o)
+	c.Hero(p, q.x-5, y+b+9, HeroPose{Head: true, Scale: 0.72, KO: q.spin > 0, Face: 1})
+	if q.horn > 82 { // เสียงแตรเป็นวงๆ
+		for k := 0.0; k < 3; k++ {
+			r := float64(100-q.horn)*1.2 + k*7
+			for j := -2.0; j < 2; j++ {
+				t0, t1 := j*0.25, (j+1)*0.25
+				c.Line(q.x+18+math.Cos(t0)*r, y+math.Sin(t0)*r, q.x+18+math.Cos(t1)*r, y+math.Sin(t1)*r, 1.6, alpha(cGold, 0.8))
+			}
+		}
+	}
+	if q.rest > 0 { // แถบรอกระโดด
+		c.Box(q.x-10, q.y+14, 20, 3, 1.5, alpha(cInk, 0.6), alpha(cInk, 0.6), 0, cInk, 0)
+		c.Box(q.x-10, q.y+14, 20*(1-float64(q.rest)/rcRest), 3, 1.5, pal['c'], pal['c'], 0, cInk, 0)
+	}
+	if g.state == 0 {
+		c.Glow(q.x, q.y, 30, cP[p], 0.4+0.3*math.Sin(float64(g.st)/6))
+		if !(g.alone) {
+			c.Text(g.driver(c, p), q.x, q.y-14, 9, cP[p], alCenter)
+		}
 	}
 }
 
 func (g *raceGame) hud(c *Canvas) {
-	for i := 0; i < 2; i++ {
-		if !g.human(i) {
+	for p := 0; p < 2; p++ {
+		q := &g.c[p]
+		if g.alone && p == 1 {
 			continue
 		}
-		q := &g.c[i]
-		lap := min(rcLaps, max(1, floorDiv(q.prog, len(g.road.p))+1))
-		it := []hudItem{{icon: "i_flag", txt: fmt.Sprintf("%d/%d", lap, rcLaps)}, {icon: "gem1", txt: fmt.Sprintf(T("ที่ %d", "P%d"), max(1, q.place))}, {icon: "i_star", txt: num(q.pts)}}
-		hud(c, i, 1, it, "")
-		x := 176.0
-		if i == 1 {
-			x = W - 176
+		it := []hudItem{{icon: "i_heart", n: q.hp, m: g.maxHP()}, {icon: "i_star", txt: num(q.star)}}
+		note := ""
+		if g.vs {
+			it[0] = hudItem{icon: "i_flag", txt: fmt.Sprintf("%d/%d", q.won, rcGoal)}
+		} else if q.out && g.state == 1 {
+			if note = T("ซ่อมรถอยู่", "In the garage"); !g.half {
+				note = T("รอที่ครึ่งทาง", "Back at halfway")
+			}
 		}
-		c.Panel(x-11, 3, 22, 22, rgb(0x3c2f68), rcCol[i])
-		ic := map[byte]string{'p': "i_chili", 'b': "i_peel", 's': "i_shield"}[q.item]
-		if q.roll > 0 {
-			ic = []string{"i_chili", "i_peel", "i_shield"}[g.t/4%3]
-		}
-		if ic != "" {
-			c.Glow(x, 14, 16, cGold, 0.35)
-			c.Spr(ic, x, 14, SprOp{Scale: 1})
-		}
+		hud(c, p, 1, it, note)
 	}
-	c.Text(fmt.Sprintf(T("สนาม %d/%d", "Race %d/%d"), g.tr+1, len(rcTracks)), 240, 13, 9, cGold, alCenter)
-	c.Text(tt(rcTracks[g.tr].name), 240, 24, 9, cWhite, alCenter)
-}
-
-func (g *raceGame) drawCar(c *Canvas, i int) {
-	q := &g.c[i]
-	cs, sn := math.Cos(q.a), math.Sin(q.a)
-	c.Shade(q.x+2, q.y+3, 9, 7, 0.65)
-	if g.tr == 2 { // ไฟหน้าส่องตอนกลางคืน
-		c.Glow(q.x+cs*20, q.y+sn*20, 20, rgb(0xfff0b0), 0.45)
+	// ระยะทางถึงเส้นชัย
+	c.Text(tt(rcRoads[g.road].name), 240, 12, 9, cGold, alCenter)
+	const x0, w = 180.0, 120.0
+	c.Box(x0, 17, w, 5, 2.5, rgb(0x18102c), rgb(0x18102c), 0.8, rgb(0x7a68b0), 0)
+	k := clamp(g.d/g.long, 0, 1)
+	c.Box(x0, 17, math.Max(5, w*k), 5, 2.5, cGold, rgb(0xe08030), 0, cInk, 0)
+	if !g.vs {
+		c.Line(x0+w/2, 16, x0+w/2, 23, 1, cWhite)
 	}
-	if q.boost > 0 {
-		f := 1 + 0.2*math.Sin(float64(g.t))
-		c.Glow(q.x-cs*13, q.y-sn*13, 18, rgb(0xff7a20), 0.9)
-		c.Spr("puff", q.x-cs*13, q.y-sn*13, SprOp{Scale: 0.6 * f, Ang: float64(g.t)})
-	}
-	if q.inv > 0 && q.spin == 0 && q.inv/4%2 == 0 {
-		c.Spr("tuk"+num(i), q.x, q.y, SprOp{Ang: q.a, Alpha: 0.5, Scale: 0.92})
-	} else {
-		c.Spr("tuk"+num(i), q.x, q.y, SprOp{Ang: q.a, Scale: 0.92})
-	}
-	if g.human(i) { // คนขับโผล่บนหลังคา
-		c.Hero(i, q.x-cs*3, q.y-sn*3+6, HeroPose{Head: true, Scale: 0.46, KO: q.spin > 0, Face: sgn(math.Round(cs * 2))})
-	} else {
-		n := [4]string{"", "fly", "hopper", "beetle"}[i]
-		c.Spr(n, q.x-cs*3, q.y-sn*3+map[int]float64{2: 4}[i], SprOp{Scale: 0.42, Flip: cs < 0})
-	}
-	if q.shield > 0 && (q.shield > 90 || q.shield/6%2 == 0) {
-		c.Bubble(q.x, q.y, 13, g.t)
-	}
-	if g.state == 0 && g.human(i) {
-		c.Glow(q.x, q.y, 26, rcCol[i], 0.4+0.3*math.Sin(float64(g.st)/6))
-		c.Text(g.driver(c, i), q.x, q.y+rcTop-14, 8.5, rcCol[i], alCenter)
-	}
+	c.Spr("i_flag", x0+w+7, 18, SprOp{Scale: 0.6})
+	c.Spr("tuk0", x0+w*k, 19.5, SprOp{Scale: 0.6})
 }
 
 func raceLabel(c *Canvas, x, y float64, t int) {
 	c.Rect(x, y, 90, 60, rgb(0x6cb850))
-	c.Spr("foliage0", x+76, y+10, SprOp{Scale: 0.9})
-	c.Spr("foliage1", x+8, y+52, SprOp{Scale: 0.8})
-	for i := -1; i < 12; i++ {
-		px := x + float64(i)*9
-		cl := cWhite
-		if i%2 == 0 {
-			cl = rgb(0xe84848)
-		}
-		for _, d := range []float64{12, 44} {
-			c.Line(px, y+d+float64(i)*0.2, px+9, y+d+float64(i+1)*0.2, 4, cl)
-		}
-	}
-	c.Rect(x, y+14, 90, 30, rgb(0x7c7688))
+	c.Spr("foliage0", x+76, y+4, SprOp{Scale: 0.8})
+	c.Spr("foliage1", x+10, y+57, SprOp{Scale: 0.8})
+	c.Rect(x, y+10, 90, 40, rgb(0xe8d8a8))
+	c.Rect(x, y+12, 90, 36, rgb(0x7c7688))
 	o := math.Mod(float64(t)*1.6, 18)
-	for i := -1.0; i < 6; i++ {
-		c.Line(x+i*18-o+18, y+29, x+i*18-o+27, y+29, 1.4, rgb(0xfff0c0))
+	for i := 0.0; i < 5; i++ {
+		c.Line(x+i*18+(18-o)*0.4, y+30, x+i*18+(18-o)*0.4+8, y+30, 1.4, rgb(0xfff0c0))
 	}
-	a := math.Sin(float64(t)/20) * 5
-	for i, q := range [][2]float64{{50 + a, 22}, {30 - a, 37}} {
+	c.Shade(x+75, y+25, 7, 3, 0.6)
+	c.Spr("cone", x+74, y+22, SprOp{Scale: 1})
+	c.Shade(x+68, y+43, 10, 7, 0.6)
+	c.Spr("crate", x+59, y+32, SprOp{})
+	a := math.Sin(float64(t)/20) * 3
+	for i, q := range [][2]float64{{36 + a, 21}, {24 - a, 39}} {
 		px, py := x+q[0], y+q[1]
 		c.Shade(px+1, py+3, 13, 8, 0.6)
-		c.Spr("tuk"+num(i), px, py, SprOp{Scale: 1.3, Ang: math.Sin(float64(t)/9+float64(i)) * 0.05})
+		c.Spr("tuk"+num(i), px, py, SprOp{Scale: 1.2, Ang: math.Sin(float64(t)/9+float64(i)) * 0.05})
 		c.Hero(i, px-4, py+8, HeroPose{Head: true, Scale: 0.6, Face: 1})
-		if i == 0 && t/40%2 == 0 {
-			c.Glow(px-20, py, 14, rgb(0xff7a20), 0.9)
-			c.Spr("puff", px-19, py, SprOp{Scale: 0.7, Ang: float64(t)})
-		}
 	}
 }
