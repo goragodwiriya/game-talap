@@ -83,7 +83,7 @@ type App struct {
 
 func NewApp() *App {
 	a := &App{c: NewCanvas(), seed: uint64(time.Now().UnixNano())}
-	if v, err := strconv.ParseUint(os.Getenv("TALAPKHU_SEED"), 10, 64); err == nil {
+	if v, err := strconv.ParseUint(os.Getenv("TALAP_SEED"), 10, 64); err == nil {
 		a.seed = v // ใช้ตอนทดสอบ ให้เกมเดินซ้ำเดิมทุกครั้ง
 	}
 	return a
@@ -153,14 +153,36 @@ func (a *App) focus() int {
 	return a.sel
 }
 
-// slide เลื่อนแถวตลับให้ใบที่ชี้อยู่เห็นเต็มใบ
+const (
+	gridCols = 4
+	gridRows = 2 // แถวที่เห็นพร้อมกัน มีเกมมากกว่านี้จะเลื่อนแถวให้เอง
+)
+
+// slide เลื่อนตารางให้แถวที่ชี้อยู่เห็นเต็มแถว หน่วยเป็นแถว
 func (a *App) slide() {
-	f, n := float64(a.focus()), float64(len(carts))
-	to := clamp(clamp(a.scroll, f-3, f), 0, math.Max(0, n-4))
+	f, n := float64(a.focus()/gridCols), float64((len(carts)+gridCols-1)/gridCols)
+	to := clamp(clamp(a.scroll, f-gridRows+1, f), 0, math.Max(0, n-gridRows))
 	if abs(a.scroll-to) < 0.002 {
 		a.scroll = to
 	}
 	a.scroll += (to - a.scroll) * 0.22
+}
+
+// menuMove ขยับในตาราง n ใบ คืน n เมื่อเลยขอบบนหรือล่างไปที่แถวปุ่ม
+func menuMove(i, n, dx, dy int) int {
+	switch {
+	case dx != 0:
+		return (i + n + dx) % n
+	case dy < 0 && i < gridCols:
+		return n
+	case dy < 0:
+		return i - gridCols
+	case dy > 0 && i/gridCols == (n-1)/gridCols:
+		return n
+	case dy > 0:
+		return min(i+gridCols, n-1)
+	}
+	return i
 }
 
 func (a *App) upMenu() error {
@@ -170,22 +192,28 @@ func (a *App) upMenu() error {
 	total := n + 2 // เกมทั้งหมด + ตั้งค่า + ออก
 	old := a.item
 	if a.item < n {
-		if a.in.any(kLeft) {
-			a.item = (a.item + n - 1) % n
+		dx, dy := 0, 0
+		switch {
+		case a.in.any(kLeft):
+			dx = -1
+		case a.in.any(kRight):
+			dx = 1
+		case a.in.any(kUp):
+			dy = -1
+		case a.in.any(kDown):
+			dy = 1
 		}
-		if a.in.any(kRight) {
-			a.item = (a.item + 1) % n
-		}
-		if a.in.any(kDown) {
-			a.sel = a.item
-			a.item = n
-		}
+		a.sel = a.item
+		a.item = menuMove(a.item, n, dx, dy)
 	} else {
 		if a.in.any(kLeft) || a.in.any(kRight) {
 			a.item = n + (a.item-n+1)%(total-n)
 		}
-		if a.in.any(kUp) {
-			a.item = a.sel
+		col := a.sel % gridCols
+		if a.in.any(kUp) { // กลับขึ้นแถวล่างสุด คอลัมน์เดิม
+			a.item = min((n-1)/gridCols*gridCols+col, n-1)
+		} else if a.in.any(kDown) {
+			a.item = min(col, n-1)
 		}
 	}
 	if a.item != old {
@@ -358,7 +386,7 @@ func (a *App) upPlay() {
 }
 
 // ตอนทดสอบอัตโนมัติไม่มีหน้าต่างให้โฟกัส
-func headless() bool { return os.Getenv("TALAPKHU_NOPAUSE") != "" }
+func headless() bool { return os.Getenv("TALAP_NOPAUSE") != "" }
 
 func (a *App) upPause() {
 	if a.in.Start {
@@ -482,7 +510,7 @@ func (a *App) upSettings() {
 			} else {
 				cfg.Lang = "en"
 			}
-			ebiten.SetWindowTitle(T("ตลับคู่", "Talap Khu"))
+			ebiten.SetWindowTitle(T(appTH, appEN))
 		}
 	case seMusic:
 		cfg.Music = step(cfg.Music)
@@ -534,7 +562,7 @@ func (a *App) leaveSettings() {
 
 // pace ดูว่าเครื่องวาดทันไหม ถ้าช้าต่อเนื่องราวสามวินาทีให้ลดแสงลงเอง
 func (a *App) pace() {
-	if a.c.lite || a.t < 180 || a.t < a.paceT+30 || warming.Load() > 0 || !ebiten.IsFocused() || os.Getenv("TALAPKHU_SEED") != "" {
+	if a.c.lite || a.t < 180 || a.t < a.paceT+30 || warming.Load() > 0 || !ebiten.IsFocused() || os.Getenv("TALAP_SEED") != "" {
 		return
 	}
 	a.paceT = a.t
@@ -633,42 +661,61 @@ func (a *App) cart(c *Canvas, i int, x, y float64, on bool) {
 	c.Plain(nm, x+w/2, y+88, size, rgb(0x34204c), alCenter)
 }
 
+// card ตลับใบเล็กในตารางเลือกเกม
+func (a *App) card(c *Canvas, i int, x, y float64, on bool) {
+	ct := carts[i]
+	const w, h = 104, 74
+	c.Box(x+2, y+4, w-4, h, 9, alpha(cInk, 0.6), alpha(cInk, 0.6), 0, cInk, 8)
+	if on {
+		c.Glow(x+w/2, y+h/2, 86, cGold, 0.5+0.1*math.Sin(float64(a.t)/12))
+		c.Box(x-3, y-3, w+6, h+6, 11, cWhite, cGold, 0, cInk, 0)
+	}
+	c.Box(x, y, w, h, 8, tone(ct.Body, 1.25), tone(ct.Body, 0.66), 1.3, tone(ct.Edge, 1.1), 0)
+	c.Clip(x+10, y+5, 84, 50, func() { ct.Label(c, x+10, y, a.t) })
+	c.Box(x+9, y+4, 86, 52, 4, color.RGBA{}, color.RGBA{}, 1.6, rgb(0x241a3c), 0)
+	c.Box(x+5, y+57, w-10, 14, 4, rgb(0xfffdf4), rgb(0xf0dcc0), 0, cInk, 0)
+	nm, size := tt(ct.Name), 10.5
+	for c.TextW(nm, size) > w-15 {
+		size -= 0.25
+	}
+	c.Plain(nm, x+w/2, y+67.6, size, rgb(0x34204c), alCenter)
+}
+
 func (a *App) drawMenu(c *Canvas) {
 	a.backdrop(c, 0.42)
 	t := float64(a.t)
-	c.Glow(240, 28, 130, cGold, 0.28)
-	c.Text(T("ตลับคู่", "Talap Khu"), 240, 38, 32, cGold, alCenter)
-	c.Hero(0, 142, 46, HeroPose{Face: 1, Walk: t/7 + 0.01, Scale: 1.05, Blink: a.t/6%30 == 3})
-	c.Hero(1, 338, 46, HeroPose{Face: -1, Walk: t/7 + 1.5, Scale: 1.05, Blink: a.t/6%30 == 17})
-	c.Text(T("ทุกเกมเล่นได้ทั้ง 1 คน และ 2 คน", "Every game plays with 1 or 2 players"), 240, 61, 10, cWhite, alCenter)
+	c.Glow(240, 24, 130, cGold, 0.28)
+	c.Text(T(appTH, appEN), 240, 27, 25, cGold, alCenter)
+	c.Hero(0, 150, 35, HeroPose{Face: 1, Walk: t/7 + 0.01, Scale: 0.85, Blink: a.t/6%30 == 3})
+	c.Hero(1, 330, 35, HeroPose{Face: -1, Walk: t/7 + 1.5, Scale: 0.85, Blink: a.t/6%30 == 17})
+	c.Text(T("ทุกเกมเล่นได้ทั้ง 1 คน และ 2 คน", "Every game plays with 1 or 2 players"), 240, 41, 8.8, cWhite, alCenter)
 	n := len(carts)
-	const step = 112.0
-	foc := a.focus()
-	view := math.Min(4, float64(n)) // จำนวนตลับที่เห็นเต็มใบพร้อมกัน
-	x0 := (W - (view*step - 12)) / 2
-	for i := range carts {
-		x := x0 + (float64(i)-a.scroll)*step
-		if x < -104 || x > W+4 {
-			continue
+	const stepX, stepY, y0 = 112.0, 80.0, 48.0
+	x0 := (W - (gridCols*stepX - 8)) / 2
+	for pass := 0; pass < 2; pass++ { // ใบที่ชี้อยู่วาดทีหลัง จะได้ไม่โดนทับ
+		for i := range carts {
+			on := a.item == i
+			x, y := x0+float64(i%gridCols)*stepX, y0+(float64(i/gridCols)-a.scroll)*stepY
+			if on != (pass == 1) || y < y0-stepY*0.6 || y > y0+stepY*(gridRows-0.4) {
+				continue
+			}
+			if on {
+				y -= 1 + math.Sin(t/14)
+			}
+			a.card(c, i, x, y, on)
 		}
-		y := 74.0
-		on := a.item == i
-		if on {
-			y -= 4 + math.Sin(t/14)*1.5
-		}
-		a.cart(c, i, x, y, on)
 	}
-	if n > 4 {
-		for i := 0; i < n; i++ {
+	if rows := (n + gridCols - 1) / gridCols; rows > gridRows { // บอกว่ายังมีแถวอื่น
+		for i := 0; i < rows; i++ {
 			cl := alpha(cWhite, 0.35)
-			if i == foc {
+			if i == a.focus()/gridCols {
 				cl = cGold
 			}
-			c.Disc(240+(float64(i)-float64(n-1)/2)*9, 196, 2.2, cl)
+			c.Disc(470, 125+(float64(i)-float64(rows-1)/2)*9, 2.2, cl)
 		}
 	}
 	if a.item < n {
-		c.Text(tt(carts[a.item].Tag), 240, 211, 11, cWhite, alCenter)
+		c.Text(tt(carts[a.item].Tag), 240, 213.5, 10, cWhite, alCenter)
 	}
 	for k, s := range []string{T("ตั้งค่า", "Settings"), T("ออก", "Quit")} {
 		x := 196 + float64(k)*88
@@ -677,8 +724,8 @@ func (a *App) drawMenu(c *Canvas) {
 		if on {
 			col, edge = rgb(0xf0a838), cWhite
 		}
-		c.Panel(x-38, 217, 76, 18, col, edge)
-		c.Text(s, x, 230, 10.5, cWhite, alCenter)
+		c.Panel(x-38, 219, 76, 16, col, edge)
+		c.Text(s, x, 230.8, 10, cWhite, alCenter)
 	}
 	a.legend(c)
 }

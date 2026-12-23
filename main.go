@@ -1,4 +1,4 @@
-// ตลับคู่ (Talap Khu) รวมเกมสไตล์ตลับสำหรับเล่นสองคนบนเครื่องเดียว
+// เกมส์ตลับ (Game Talap) รวมเกมสไตล์ตลับสำหรับเล่นหนึ่งหรือสองคนบนเครื่องเดียว
 package main
 
 import (
@@ -10,9 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-const version = "0.4.1"
-
-const envMute = "TALAPKHU_MUTE"
+const envMute = "TALAP_MUTE"
 
 func runMuted() error {
 	exe, err := os.Executable()
@@ -27,7 +25,7 @@ func runMuted() error {
 
 func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
-		fmt.Println("talapkhu", version)
+		fmt.Println(appSlug, version)
 		return
 	}
 	loadConfig()
@@ -35,7 +33,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "โหลดฟอนต์ไม่ได้:", err)
 		os.Exit(1)
 	}
-	ebiten.SetWindowTitle(T("ตลับคู่", "Talap Khu"))
+	ebiten.SetWindowTitle(T(appTH, appEN))
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetWindowSizeLimits(W, H, -1, -1)
 	ebiten.SetWindowIcon(appIcon())

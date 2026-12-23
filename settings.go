@@ -27,16 +27,22 @@ func defaultConfig() Config {
 	return Config{Lang: "th", Music: 6, Sound: 8, Skill: 1, Keys: defaultKeys, Best: map[string]int{}}
 }
 
-func cfgPath() string {
+func cfgPath(slug string) string {
 	d, err := os.UserConfigDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(d, "talapkhu", "settings.json")
+	return filepath.Join(d, slug, "settings.json")
 }
 
 func loadConfig() {
-	b, err := os.ReadFile(cfgPath())
+	b, err := os.ReadFile(cfgPath(appSlug))
+	for _, s := range oldSlugs {
+		if !os.IsNotExist(err) {
+			break
+		}
+		b, err = os.ReadFile(cfgPath(s))
+	}
 	if err != nil {
 		return
 	}
@@ -55,7 +61,7 @@ func loadConfig() {
 }
 
 func saveConfig() {
-	p := cfgPath()
+	p := cfgPath(appSlug)
 	if p == "" {
 		return
 	}

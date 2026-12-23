@@ -317,7 +317,7 @@ type hopGame struct {
 
 // startLevel ข้ามไปด่านที่ต้องการ ใช้ตอนทดสอบด่าน
 func startLevel(n int) int {
-	if v, err := strconv.Atoi(os.Getenv("TALAPKHU_LEVEL")); err == nil && v >= 1 && v <= n {
+	if v, err := strconv.Atoi(os.Getenv("TALAP_LEVEL")); err == nil && v >= 1 && v <= n {
 		return v - 1
 	}
 	return 0

@@ -65,14 +65,14 @@ var carts = []Cart{
 	},
 	{
 		ID: "race", Name: [2]string{"ตุ๊กตุ๊กซิ่ง", "Tuk-Tuk Dash"},
-		Tag:  [2]string{"ซิ่งตุ๊กตุ๊กสี่คันรอบสนาม เก็บของ แกล้งกันได้", "Four tuk-tuks, tiny tracks and plenty of tricks"},
-		A:    [2]string{"เร่ง (กดค้าง)", "Drive (hold)"},
-		B:    [2]string{"ใช้ของที่เก็บได้", "Use your item"},
-		How:  [][2]string{{"ซ้ายขวาเลี้ยว ลงเบรก ออกนอกถนนแล้วจะช้า", "Left/right steers, down brakes. Grass slows you down."}, {"กล่องให้พริกเร่งเครื่อง เปลือกกล้วย หรือเกราะ", "Boxes give a chili boost, a banana peel or a shield."}},
-		Body: rgb(0x2f78d0), Edge: rgb(0x9cd4ff), Label: raceLabel, Tune: "race", New: newRace, Warm: func() { prewarm("road0", "road1", "road2", "road3") },
+		Tag:  [2]string{"ซิ่งตุ๊กตุ๊กทางตรง หลบกรวย ลัง รถแมลง และควาย", "Dash down a straight road, dodging cones, crates, bugs and buffalo"},
+		A:    [2]string{"กระโดดข้ามของเตี้ย", "Hop over low things"},
+		B:    [2]string{"บีบแตร ให้รถกับควายหลบ", "Honk, cars and buffalo move"},
+		How:  [][2]string{{"รถวิ่งเอง แค่กดขึ้นลงเพื่อหลบ", "The car drives itself, just press up/down to dodge."}, {"พริกทำให้ชนทุกอย่างกระเด็น เกราะกันชนได้หนึ่งครั้ง", "A chili lets you smash through things. A shield takes one hit."}},
+		Body: rgb(0x2f78d0), Edge: rgb(0x9cd4ff), Label: raceLabel, Tune: "race", New: newRace, Warm: func() { prewarm("road0", "road1", "road2", "road3", "road4", "road5") },
 		Modes: []Mode{
-			{[2]string{"ทีมเราแข่งกับแมลง", "Our team against the bugs"}, [2]string{"4 สนาม สนามละ 5 รอบ รวมแต้มทุกสนาม", "4 tracks, 5 laps each, points add up"}, [4]string{"แข่งกับแมลง", "Race the bugs", "4 สนาม สนามละ 5 รอบ รวมแต้มทุกสนาม", "4 tracks, 5 laps each, points add up"}, false},
-			{[2]string{"แข่งกันเอง", "Race each other"}, [2]string{"ใครแต้มมากกว่าชนะ มีแมลงมาร่วมแข่งด้วย", "Most points wins, with two bugs in the way"}, [4]string{}, true},
+			{[2]string{"ขับไปด้วยกัน", "Drive together"}, [2]string{"6 เส้นทาง เริ่มง่ายแล้วค่อยเร็วขึ้น คนละ 4 หัวใจ", "6 roads, easy at first, 4 hearts each"}, [4]string{"ขับให้ถึงบ้าน", "Drive home", "6 เส้นทาง เริ่มง่ายแล้วค่อยเร็วขึ้น 5 หัวใจ", "6 roads, easy at first, 5 hearts"}, false},
+			{[2]string{"แข่งถึงเส้นชัย", "Race to the line"}, [2]string{"ชนแล้วถอยหลัง ใครชนะ 3 เส้นทางก่อนได้แชมป์", "Crashes set you back. First to win 3 roads"}, [4]string{}, true},
 		},
 	},
 	{
