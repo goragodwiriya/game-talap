@@ -33,18 +33,34 @@ func (b *robot) next() Pad {
 	return b.pad
 }
 
+// open เปิดเกมแบบเดียวกับที่แอปทำ
+func open(ct Cart, m, who, skill int, seed uint64) (Game, *cpu) {
+	g := ct.New(m, seed)
+	return g, setup(g, who, skill, seed)
+}
+
 // ทุกโหมดของทุกเกม ต้องเล่นด้วยปุ่มมั่วสองคนพร้อมกันได้นาน 6 นาทีเกมโดยไม่พัง
 func TestEveryModeSurvivesRandomPlay(t *testing.T) {
 	for _, ct := range carts {
 		for m := range ct.Modes {
-			for seed := uint64(1); seed <= 6; seed++ {
+			for seed := uint64(1); seed <= 9; seed++ {
 				ct, m, seed := ct, m, seed
+				who := int(seed % 3)
+				if ct.Modes[m].VS && who == plSolo {
+					continue
+				}
 				t.Run(fmt.Sprintf("%s/%d/%d", ct.ID, m, seed), func(t *testing.T) {
 					t.Parallel()
-					g := ct.New(m, seed*7919)
+					g, c := open(ct, m, who, int(seed/3)%3, seed*7919)
 					a, b := robot{r: RNG{s: seed * 3}}, robot{r: RNG{s: seed * 5}}
 					for i := 0; i < 60*360; i++ {
-						g.Step([2]Pad{a.next(), b.next()})
+						in := [2]Pad{a.next()}
+						if c != nil {
+							in[1] = g.(Botter).Bot(c)
+						} else if who == plDuo {
+							in[1] = b.next()
+						}
+						g.Step(in)
 						if r := g.Done(); r != nil {
 							t.Logf("จบที่ %d วินาที ผล %d %v", i/60, r.Win, r.Lines)
 							return
@@ -61,10 +77,10 @@ func TestDeterministic(t *testing.T) {
 	for _, ct := range carts {
 		for m := range ct.Modes {
 			run := func() string {
-				g := ct.New(m, 42)
-				a, b := robot{r: RNG{s: 11}}, robot{r: RNG{s: 12}}
+				g, c := open(ct, m, plCPU, 1, 42)
+				a := robot{r: RNG{s: 11}}
 				for i := 0; i < 6000 && g.Done() == nil; i++ {
-					g.Step([2]Pad{a.next(), b.next()})
+					g.Step([2]Pad{a.next(), g.(Botter).Bot(c)})
 				}
 				switch v := g.(type) {
 				case *tankGame:
@@ -75,7 +91,16 @@ func TestDeterministic(t *testing.T) {
 					return fmt.Sprint(v.pl, v.cr, v.wins)
 				case *kiteGame:
 					return fmt.Sprint(v.pl, v.en, v.sh)
+				case *raceGame:
+					return fmt.Sprint(v.c, v.peel)
+				case *rocketGame:
+					return fmt.Sprint(v.pl, v.rock, v.foe)
+				case *mazeGame:
+					return fmt.Sprint(v.pl, v.gh, v.left)
+				case *snakeGame:
+					return fmt.Sprint(v.pl, v.fr, v.bug, v.wins)
 				}
+				t.Fatalf("%s ไม่มีสถานะให้เทียบ", ct.ID)
 				return ""
 			}
 			if run() != run() {

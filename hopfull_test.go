@@ -63,6 +63,31 @@ func TestHopFullClear(t *testing.T) {
 					t.Logf("ผ่านใน %d วินาที ตรวจ %d สถานะ หัวใจ %d %d", len(path)*8/60, len(seen), n.g.pl[0].hp, n.g.pl[1].hp)
 					if d := os.Getenv("HOP_PATHS"); d != "" {
 						os.WriteFile(fmt.Sprintf("%s/hop%d.txt", d, lv+1), []byte(strings.Join(path, " ")), 0o644)
+						r := newHop(0, 1).(*hopGame) // เดินซ้ำเพื่อจดจุดที่เท้าแตะพื้น ใช้ทำ hop_route.go
+						r.lv = lv
+						r.load()
+						for r.state == 0 {
+							r.Step([2]Pad{})
+						}
+						out, held := "", false
+						lx, ly := 0.0, 0.0
+						for _, p := range path {
+							a := int(p[0] - '0')
+							for i := 0; i < 8; i++ {
+								pd := padOf(acts[a][0], acts[a][1] == 1, acts[a][1] == 1 && i == 0 && !held, acts[a][2] == 1 && i == 0)
+								r.Step([2]Pad{pd, pd})
+								q := &r.pl[0]
+								if q.onMate { // ยืนบนหัวเพื่อนอยู่ ใช้จุดที่เพื่อนยืนแทน
+									q = &r.pl[1]
+								}
+								if q.ground && q.raft < 0 && !q.onMate && math.Abs(q.x-lx)+math.Abs(q.y-ly) > 26 {
+									lx, ly = q.x, q.y
+									out += fmt.Sprintf("{%.0f, %.0f}, ", lx, ly)
+								}
+							}
+							held = acts[a][1] == 1
+						}
+						os.WriteFile(fmt.Sprintf("%s/route%d.txt", d, lv+1), []byte(out), 0o644)
 					}
 					return
 				}

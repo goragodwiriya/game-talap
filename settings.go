@@ -15,6 +15,8 @@ type Config struct {
 	Sound    int
 	Full     bool
 	SwapPads bool
+	Players  int // plDuo plSolo plCPU
+	Skill    int // ความเก่งของเครื่อง 0-2
 	Keys     [2][kCount]ebiten.Key
 	Best     map[string]int
 }
@@ -22,7 +24,7 @@ type Config struct {
 var cfg = defaultConfig()
 
 func defaultConfig() Config {
-	return Config{Lang: "th", Music: 6, Sound: 8, Keys: defaultKeys, Best: map[string]int{}}
+	return Config{Lang: "th", Music: 6, Sound: 8, Skill: 1, Keys: defaultKeys, Best: map[string]int{}}
 }
 
 func cfgPath() string {
@@ -43,6 +45,8 @@ func loadConfig() {
 		return // ไฟล์เสียก็ใช้ค่าเริ่มต้น
 	}
 	n.Music = int(clamp(float64(n.Music), 0, 10))
+	n.Players = int(clamp(float64(n.Players), 0, 2))
+	n.Skill = int(clamp(float64(n.Skill), 0, 2))
 	n.Sound = int(clamp(float64(n.Sound), 0, 10))
 	if n.Best == nil {
 		n.Best = map[string]int{}

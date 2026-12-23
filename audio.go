@@ -308,6 +308,26 @@ var tunes = map[string]Tune{
 		 c5 - d5 e5 - g5 e5 - | d5 - c5 a4 - - g4 a4 | c5 - a4 f4 - g4 a4 - | c5 - - - - - . .`,
 		`c3 . g3 c3 . g3 c3 . | a2 . e3 a2 . e3 a2 . | f2 . c3 f2 . c3 f2 . | g2 . d3 g2 . d3 b2 .`,
 		`x.h.ohh.x.x.ohho`},
+	"snake": {118, 'q',
+		`e4 . f4 a4 . b4 a4 - | f4 . e4 . c4 - . . | e4 . f4 a4 . c5 b4 - | a4 - - . e4 f4 . .
+		 a4 . b4 c5 . e5 c5 - | b4 . a4 . f4 - . . | f4 . a4 b4 . a4 f4 . | e4 - - . . . . .`,
+		`a2 . e3 a2 . a3 e3 . | f2 . c3 f2 . f3 c3 . | a2 . e3 a2 . a3 e3 . | e2 . b2 e2 . e3 b2 .`,
+		`x.oh.xh.x.oh.xoh`},
+	"race": {152, 's',
+		`a4 . c5 . e5 . c5 e5 | d5 - . b4 g4 . b4 . | a4 . c5 . e5 . g5 e5 | d5 - - . e5 d5 b4 .
+		 f4 . a4 . c5 . a4 c5 | b4 - . g4 d4 . g4 . | a4 b4 c5 d5 e5 . d5 b4 | a4 - - . . . . .`,
+		`a2 a2 a3 a2 a2 a3 a2 a3 | g2 g2 g3 g2 g2 g3 g2 g3 | f2 f2 f3 f2 f2 f3 f2 f3 | e2 e2 e3 e2 e2 e3 e2 e3`,
+		`xhohxhohxhohxhoo`},
+	"rocket": {112, 'q',
+		`d5 - - a4 - - f4 - | g4 - a4 - - - . . | c5 - - g4 - - e4 - | f4 - e4 - d4 - . .
+		 d5 - - a4 - - c5 - | b4 - g4 - - - . . | a4 - f4 g4 - a4 c5 - | d5 - - - - - . .`,
+		`d2 . a2 d3 . a2 d2 . | g2 . d3 g3 . d3 g2 . | c3 . g3 c4 . g3 c3 . | a2 . e3 a3 . e3 a2 .`,
+		`x..ho.h.x.xho..h`},
+	"maze": {136, 't',
+		`e5 . b4 . g4 . b4 . | c5 . a4 . e4 - . . | d5 . a4 . f#4 . a4 . | b4 - g4 - e4 - . .
+		 e5 . g5 . e5 . b4 . | c5 . e5 . c5 - a4 . | b4 . a4 g4 f#4 . d#4 . | e4 - - . . . . .`,
+		`e2 . e3 . b2 . e3 . | a2 . a3 . e3 . a3 . | d3 . d4 . a2 . d3 . | b2 . b3 . b2 . d#3 .`,
+		`x.h.oxh.x.hxo.hh`},
 	"boss": {156, 's',
 		`a4 . a4 a#4 . a4 . e4 | a4 . a4 c5 . b4 . a4 | d5 . d5 c5 . a4 . f4 | e4 . f4 e4 . g#4 b4 .`,
 		`a2 a2 a3 a2 a2 a3 a2 a2 | a2 a2 a3 a2 a2 a3 a2 a2 | d3 d3 d4 d3 d3 d4 d3 d3 | e2 e2 e3 e2 e2 e3 g#2 b2`,

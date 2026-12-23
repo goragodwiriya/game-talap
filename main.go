@@ -10,7 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-const version = "0.2.0"
+const version = "0.4.0"
 
 const envMute = "TALAPKHU_MUTE"
 

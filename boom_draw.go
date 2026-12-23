@@ -75,7 +75,7 @@ func (g *boomGame) Draw(c *Canvas) {
 			}
 		}
 		for i := range g.pl {
-			if b := &g.pl[i]; int(math.Floor(b.y/bmS)) == y {
+			if b := &g.pl[i]; !(i == 1 && g.alone) && int(math.Floor(b.y/bmS)) == y {
 				g.drawPlayer(c, i, b)
 			}
 		}
@@ -200,6 +200,9 @@ func (g *boomGame) drawBug(c *Canvas, i int, x, y float64, flip bool, a float64)
 func (g *boomGame) sides(c *Canvas) {
 	for i := range g.pl {
 		b := &g.pl[i]
+		if i == 1 && g.alone {
+			continue
+		}
 		x, y := 5.0, 48.0
 		if i%2 == 1 {
 			x = 417
@@ -222,6 +225,9 @@ func (g *boomGame) sides(c *Canvas) {
 		c.Glow(x+29, y+18, 26, edge, 0.35)
 		if i < 2 {
 			c.Hero(i, x+29, y+31, HeroPose{KO: !b.alive, Scale: 0.95})
+			if i == 1 && c.who == plCPU {
+				c.cpuTag(x+29, y+1)
+			}
 		} else {
 			a := 1.0
 			if !b.alive {

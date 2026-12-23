@@ -125,6 +125,9 @@ type hudItem struct {
 
 // hud แถบมุมจอของผู้เล่น note คือข้อความแทนไอคอน
 func hud(c *Canvas, p int, k float64, items []hudItem, note string) {
+	if p == 1 && c.who == plSolo {
+		return
+	}
 	cx, cy, cz, shx, shy := c.CX, c.CY, c.Z, c.ShX, c.ShY
 	c.Cam(0, 0)
 	c.ShX, c.ShY = 0, 0
@@ -150,6 +153,9 @@ func hud(c *Canvas, p int, k float64, items []hudItem, note string) {
 	edge := cP[p]
 	c.Box(x, y, w, h, h/2, alpha(rgb(0x3c2f68), 0.86), alpha(rgb(0x1c1438), 0.86), 1.1*k, edge, 0)
 	c.Hero(p, x+10.5*k, y+h/2+7.2*k, HeroPose{Scale: 0.62 * k, Head: true})
+	if p == 1 && c.who == plCPU {
+		c.cpuTag(x+w-14, y+h+6)
+	}
 	tx := x + 21*k
 	if note != "" {
 		c.Text(note, tx, y+h/2+3.2*k, size*0.86, cWhite, alLeft)
@@ -171,6 +177,12 @@ func hud(c *Canvas, p int, k float64, items []hudItem, note string) {
 		tx += 12*k + c.TextW(it.txt, size) + 6*k
 	}
 	c.CX, c.CY, c.Z, c.ShX, c.ShY = cx, cy, cz, shx, shy
+}
+
+// cpuTag ป้ายบอกว่าคนนี้เครื่องเล่น
+func (c *Canvas) cpuTag(x, y float64) {
+	c.Box(x-15, y-4.5, 30, 10, 5, rgb(0x4a3c74), rgb(0x2a2050), 0.8, cP[1], 0)
+	c.Text(T("เครื่อง", "CPU"), x, y+3, 7.5, cWhite, alCenter)
 }
 
 func num(n int) string { return fmt.Sprint(n) }

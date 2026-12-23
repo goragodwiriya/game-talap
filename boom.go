@@ -64,6 +64,8 @@ type boomGame struct {
 	fx    Parts
 	shake int
 	done  *Result
+	alone bool
+	soft  bool // เครื่องระดับง่าย ไม่ไล่วางประทัดใส่คน
 }
 
 func newBoom(mode int, seed uint64) Game {
@@ -90,6 +92,14 @@ func newBoom(mode int, seed uint64) Game {
 	return g
 }
 
+// Alone เล่นคนเดียวกับแมลงสองตัว
+func (g *boomGame) WithCPU(skill int) { g.soft = skill == 0 }
+
+func (g *boomGame) Alone() {
+	g.alone = true
+	g.load()
+}
+
 func (g *boomGame) load() {
 	g.cr, g.t, g.st, g.state, g.spi = nil, 0, 0, 0, 0
 	g.flame = [bmH][bmW]int{}
@@ -107,6 +117,7 @@ func (g *boomGame) load() {
 		c := corners[i]
 		g.pl = append(g.pl, bomber{x: (float64(c[0]) + 0.5) * bmS, y: (float64(c[1]) + 0.5) * bmS, d: 2, alive: true, bot: i > 1, cap: 1, rng: 2, wait: 60})
 	}
+	g.pl[1].alive = !g.alone
 	for y := range g.g {
 		for x := range g.g[y] {
 			ch := byte('.')
@@ -618,7 +629,7 @@ func (g *boomGame) think(i int) (p Pad) {
 	foe := func(x, y int) bool {
 		for j := range g.pl {
 			o := &g.pl[j]
-			if j == i || !o.alive || (g.mode == 2 && o.bot) {
+			if j == i || !o.alive || (g.mode == 2 && o.bot == b.bot) || g.soft && !o.bot {
 				continue
 			}
 			if ox, oy := o.cell(); (ox == x && abs1(oy-y) <= b.rng-1) || (oy == y && abs1(ox-x) <= b.rng-1) {
@@ -636,7 +647,12 @@ func (g *boomGame) think(i int) (p Pad) {
 		}
 		return false
 	}
-	if n < b.cap && (crate(cx, cy) || foe(cx, cy)) && g.r.N(3) == 0 {
+	mateNear := g.mode == 2 && !b.bot && g.pl[1-i].alive // เครื่องที่เป็นเพื่อน ไม่วางใกล้คน
+	if mateNear {
+		ox, oy := g.pl[1-i].cell()
+		mateNear = abs1(ox-cx)+abs1(oy-cy) <= b.rng
+	}
+	if n < b.cap && !mateNear && (crate(cx, cy) || foe(cx, cy)) && g.r.N(3) == 0 {
 		ex := cracker{cx, cy, i, bmFuse, b.rng}
 		dd := g.danger(&ex)
 		if _, ok := g.route(b, &dd, 7, func(x, y, n int) bool { return dd[y][x] == 9999 }); ok {

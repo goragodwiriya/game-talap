@@ -343,7 +343,7 @@ func (g *hopGame) front(c *Canvas, id int, th *theme, t float64) {
 func (g *hopGame) hud(c *Canvas) {
 	for p := range g.pl {
 		q := &g.pl[p]
-		it := []hudItem{{icon: "heart", n: q.hp, m: 3}, {icon: "firefly2", txt: num(q.flies)}}
+		it := []hudItem{{icon: "heart", n: q.hp, m: max(3, q.hp)}, {icon: "firefly2", txt: num(q.flies)}}
 		note := ""
 		if g.race {
 			it = []hudItem{{icon: "firefly2", txt: num(q.flies)}, {icon: "i_star", txt: num(g.pts(p))}}

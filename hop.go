@@ -310,18 +310,34 @@ type hopGame struct {
 	fx     Parts
 	shake  int
 	done   *Result
+	alone  bool
+	helper bool    // เพื่อนเป็นเครื่อง
 	view   hopView // ใช้เฉพาะตอนวาด ไม่มีผลกับกติกา
+}
+
+// startLevel ข้ามไปด่านที่ต้องการ ใช้ตอนทดสอบด่าน
+func startLevel(n int) int {
+	if v, err := strconv.Atoi(os.Getenv("TALAPKHU_LEVEL")); err == nil && v >= 1 && v <= n {
+		return v - 1
+	}
+	return 0
 }
 
 func newHop(mode int, seed uint64) Game {
 	g := &hopGame{race: mode == 1, r: RNG{s: seed | 1}, conts: 3}
 	g.fx.r = RNG{s: seed ^ 5}
 	g.pl[0].hp, g.pl[1].hp = 3, 3
-	if n, err := strconv.Atoi(os.Getenv("TALAPKHU_LEVEL")); err == nil && n >= 1 && n <= len(hopLevels) {
-		g.lv = n - 1 // ข้ามไปด่านที่ต้องการ ใช้ตอนทดสอบด่าน
-	}
+	g.lv = startLevel(len(hopLevels))
 	g.load()
 	return g
+}
+
+func (g *hopGame) WithCPU(int) { g.helper = true }
+
+// Alone เล่นคนเดียว เริ่มใหม่ได้มากขึ้น
+func (g *hopGame) Alone() {
+	g.alone, g.conts = true, 6
+	g.load()
 }
 
 func (g *hopGame) load() {
@@ -366,6 +382,9 @@ func (g *hopGame) load() {
 		q := &g.pl[p]
 		q.hp, q.out, q.done = 3, false, false
 		g.spawn(p, g.checkX+float64(p)*20)
+	}
+	if g.alone {
+		g.pl[1].out = true
 	}
 }
 
@@ -609,7 +628,7 @@ func (g *hopGame) Step(in [2]Pad) {
 	}
 	g.camera()
 	a, b := &g.pl[0], &g.pl[1]
-	if a.out && b.out {
+	if a.out && (b.out || g.helper && !g.race) {
 		g.conts--
 		if g.conts < 0 {
 			g.state, g.st = 3, 0
@@ -617,6 +636,9 @@ func (g *hopGame) Step(in [2]Pad) {
 		}
 		g.since = 0
 		for p := range g.pl {
+			if g.alone && p == 1 {
+				continue
+			}
 			g.pl[p].hp, g.pl[p].out = 3, false
 			g.spawn(p, g.checkX+float64(p)*18)
 		}
@@ -791,6 +813,9 @@ func (g *hopGame) smash(x, y int) {
 }
 
 func (g *hopGame) revive(p int) {
+	if g.alone {
+		return
+	}
 	g.since = 0
 	q, mate := &g.pl[p], &g.pl[1-p]
 	g.spawn(p, mate.safeX)
@@ -803,6 +828,9 @@ func (g *hopGame) revive(p int) {
 
 func (g *hopGame) lose(p int) {
 	q := &g.pl[p]
+	if g.helper && p == 1 && !g.race { // เพื่อนที่เป็นเครื่องไม่เสียหัวใจ คนเล่นจะได้ไม่ต้องคอยดูแล
+		return
+	}
 	if g.race { // โหมดแข่งไม่มีหมดหัวใจ แค่ทำหิ่งห้อยหล่น
 		q.flies = max(0, q.flies-3)
 		return
