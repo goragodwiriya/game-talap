@@ -28,7 +28,8 @@ type Result struct {
 
 type Mode struct {
 	Name, Desc [2]string
-	VS         bool // แข่งกันสองฝ่าย เล่นคนเดียวไม่ได้ ต้องมีเครื่องเป็นคู่แข่ง
+	One        [4]string // ชื่อและคำอธิบายตอนเล่น 1 คน ไทย อังกฤษ ไทย อังกฤษ
+	VS         bool      // แข่งกันสองฝ่าย เล่นคนเดียวไม่ได้ ต้องมีเครื่องเป็นคู่แข่ง
 }
 
 type Cart struct {
@@ -48,6 +49,7 @@ func tt(p [2]string) string { return T(p[0], p[1]) }
 
 const (
 	scMenu = iota
+	scWho  // เลือก 1 หรือ 2 คน
 	scMode
 	scPlay
 	scPause
@@ -113,6 +115,8 @@ func (a *App) Update() error {
 	switch a.sc {
 	case scMenu:
 		return a.upMenu()
+	case scWho:
+		a.upWho()
 	case scMode:
 		a.upMode()
 	case scPlay:
@@ -195,7 +199,7 @@ func (a *App) upMenu() error {
 			if w := carts[a.sel].Warm; w != nil {
 				w()
 			}
-			a.goTo(scMode)
+			a.openWho()
 		case a.item == n:
 			a.from = scMenu
 			a.goTo(scSettings)
@@ -224,20 +228,61 @@ func (a *App) list(n int) bool {
 	return false
 }
 
+// openWho หน้าแรกหลังเลือกเกม ถามก่อนว่าเล่นกี่คน
+func (a *App) openWho() {
+	a.goTo(scWho)
+	if cfg.Players == plDuo {
+		a.item = 1
+	}
+}
+
+func (a *App) upWho() {
+	old := a.item
+	if a.in.any(kLeft) || a.in.any(kUp) {
+		a.item = 0
+	}
+	if a.in.any(kRight) || a.in.any(kDown) {
+		a.item = 1
+	}
+	if a.item != old {
+		play("move")
+	}
+	ok := a.in.Confirm()
+	for i, k := range []ebiten.Key{ebiten.KeyDigit1, ebiten.KeyDigit2} { // กดเลขได้เลย
+		if !keyUsed(k) && inpututil.IsKeyJustPressed(k) {
+			a.item, ok = i, true
+		}
+	}
+	if ok {
+		play("ok")
+		if a.item == 1 {
+			cfg.Players = plDuo
+		} else if cfg.Players == plDuo {
+			cfg.Players = plSolo
+		}
+		saveConfig()
+		a.goTo(scMode)
+		return
+	}
+	if a.in.Back() {
+		play("back")
+		s := a.sel
+		a.goTo(scMenu)
+		a.item = s
+	}
+}
+
 func (a *App) upMode() {
 	ct := carts[a.sel]
-	d := 0
-	if a.in.any(kLeft) {
-		d = 2
-	}
-	if a.in.any(kRight) {
-		d = 1
-	}
-	if d > 0 {
-		vs := ct.Modes[a.item].VS
-		cfg.Players = (players(vs) + d) % 3
-		if vs && cfg.Players == plSolo {
-			cfg.Players = (cfg.Players + d) % 3
+	if d := a.in.any(kRight); (d || a.in.any(kLeft)) && cfg.Players != plDuo {
+		if ct.Modes[a.item].VS { // ปรับความเก่งของคู่แข่ง
+			if d {
+				cfg.Skill = (cfg.Skill + 1) % 3
+			} else {
+				cfg.Skill = (cfg.Skill + 2) % 3
+			}
+		} else {
+			cfg.Players = plSolo + plCPU - cfg.Players
 		}
 		play("move")
 		saveConfig()
@@ -249,9 +294,7 @@ func (a *App) upMode() {
 	}
 	if a.in.Back() {
 		play("back")
-		s := a.sel
-		a.goTo(scMenu)
-		a.item = s
+		a.openWho()
 	}
 }
 
@@ -513,6 +556,8 @@ func (a *App) Draw(scr *ebiten.Image) {
 	switch a.sc {
 	case scMenu:
 		a.drawMenu(c)
+	case scWho:
+		a.drawWho(c)
 	case scMode:
 		a.drawMode(c)
 	case scPlay:
@@ -595,7 +640,7 @@ func (a *App) drawMenu(c *Canvas) {
 	c.Text(T("ตลับคู่", "Talap Khu"), 240, 38, 32, cGold, alCenter)
 	c.Hero(0, 142, 46, HeroPose{Face: 1, Walk: t/7 + 0.01, Scale: 1.05, Blink: a.t/6%30 == 3})
 	c.Hero(1, 338, 46, HeroPose{Face: -1, Walk: t/7 + 1.5, Scale: 1.05, Blink: a.t/6%30 == 17})
-	c.Text(T("เสียบตลับ แล้วเล่นคนเดียว เล่นกับเครื่อง หรือชวนเพื่อนมานั่งข้างๆ", "Pick a cartridge and play solo, with the computer or with a friend"), 240, 61, 10, cWhite, alCenter)
+	c.Text(T("ทุกเกมเล่นได้ทั้ง 1 คน และ 2 คน", "Every game plays with 1 or 2 players"), 240, 61, 10, cWhite, alCenter)
 	n := len(carts)
 	const step = 112.0
 	foc := a.focus()
@@ -650,6 +695,10 @@ func keysLine(p int) (string, string, string) {
 
 func (a *App) legendWho() int {
 	switch a.sc {
+	case scWho:
+		if a.item == 0 {
+			return plSolo
+		}
 	case scMode:
 		return players(carts[a.sel].Modes[a.item].VS)
 	case scPause:
@@ -673,30 +722,65 @@ func (a *App) legend(c *Canvas) {
 	}
 }
 
+func (a *App) drawWho(c *Canvas) {
+	a.backdrop(c, 0.72)
+	c.Text(tt(carts[a.sel].Name), 240, 32, 18, cGold, alCenter)
+	c.Text(T("เล่นกี่คน", "How many players?"), 240, 60, 22, cWhite, alCenter)
+	for i := 0; i < 2; i++ {
+		x, y, w, h := 60+float64(i)*188, 74.0, 172.0, 122.0
+		on := a.item == i
+		fill, edge := rgb(0x44366e), rgb(0x7a68b0)
+		if on {
+			fill, edge = rgb(0xa04cb8), cGold
+			y -= 2 + math.Sin(float64(a.t)/14)
+			c.Glow(x+w/2, y+h/2, 120, cGold, 0.35)
+		}
+		c.Panel(x, y, w, h, fill, edge)
+		walk := 0.0
+		if on {
+			walk = float64(a.t)/6 + 0.01
+		}
+		if i == 0 {
+			c.Hero(0, x+w/2, y+62, HeroPose{Face: 1, Walk: walk, Scale: 1.7})
+		} else {
+			c.Hero(0, x+w/2-30, y+62, HeroPose{Face: 1, Walk: walk, Scale: 1.7})
+			c.Hero(1, x+w/2+30, y+62, HeroPose{Face: -1, Walk: walk, Scale: 1.7})
+		}
+		c.Text([]string{T("1 คน", "1 player"), T("2 คน", "2 players")}[i], x+w/2, y+90, 22, cWhite, alCenter)
+		c.Text([]string{T("เล่นคนเดียว หรือให้เครื่องร่วมเล่น", "Solo, or with the computer"), T("นั่งเล่นด้วยกันบนเครื่องนี้", "Together on this computer")}[i], x+w/2, y+108, 9.5, pal['l'], alCenter)
+	}
+	c.Text(T("ซ้ายขวาเลือก แล้วกด A หรือ Enter   กด B ย้อนกลับ", "Left/right to choose, then A or Enter.   B goes back"), 240, 218, 10, cWhite, alCenter)
+	a.legend(c)
+}
+
 func (a *App) drawMode(c *Canvas) {
 	a.backdrop(c, 0.72)
 	ct := carts[a.sel]
 	a.cart(c, a.sel, 24, 48, false)
 	c.Text(tt(ct.Name), 146, 36, 22, cGold, alLeft)
 	c.Text(tt(ct.Tag), 146, 57, 10, cWhite, alLeft)
-	who := players(ct.Modes[a.item].VS)
-	for i, n := range []string{T("2 คน", "2 players"), T("คนเดียว", "Solo"), T("เล่นกับเครื่อง", "With CPU")} {
-		x := 146 + float64(i)*105
+	pill := func(x, w float64, n string, on bool) {
 		fill, edge, col := rgb(0x2c2450), rgb(0x5c4c90), pal['l']
-		if i == who {
+		if on {
 			fill, edge, col = rgb(0xe89030), cWhite, cWhite
 		}
-		if i == plSolo && ct.Modes[a.item].VS {
-			col = rgb(0x6c6090)
-		}
-		c.Panel(x, 64, 100, 17, fill, edge)
-		if i == plCPU && i == who {
-			n += " (" + skillName() + ")"
-		}
-		c.Text(n, x+50, 76, 10, col, alCenter)
+		c.Panel(x, 64, w, 17, fill, edge)
+		c.Text(n, x+w/2, 76, 10, col, alCenter)
 	}
-	c.Text("<", 139, 76.5, 12, cGold, alCenter)
-	c.Text(">", 463, 76.5, 12, cGold, alCenter)
+	one := cfg.Players != plDuo
+	switch {
+	case !one:
+		pill(146, 310, T("เล่น 2 คน   (กด B เพื่อเปลี่ยนจำนวนคน)", "2 players   (press B to change)"), true)
+	case ct.Modes[a.item].VS:
+		pill(146, 310, T("เล่น 1 คน   คู่แข่งคือเครื่อง ระดับ", "1 player   versus the computer, ")+skillName(), true)
+	default:
+		pill(146, 153, T("เล่นคนเดียว", "On your own"), cfg.Players == plSolo)
+		pill(303, 153, T("เล่นกับเครื่อง", "With the computer"), cfg.Players == plCPU)
+	}
+	if one {
+		c.Text("<", 139, 76.5, 12, cGold, alCenter)
+		c.Text(">", 463, 76.5, 12, cGold, alCenter)
+	}
 	y := 87.0
 	for i, m := range ct.Modes {
 		on := a.item == i
@@ -704,9 +788,13 @@ func (a *App) drawMode(c *Canvas) {
 		if on {
 			fill, edge = rgb(0xa04cb8), cGold
 		}
+		nm, ds := tt(m.Name), tt(m.Desc)
+		if one && m.One[0] != "" {
+			nm, ds = T(m.One[0], m.One[1]), T(m.One[2], m.One[3])
+		}
 		c.Panel(146, y, 310, 30, fill, edge)
-		c.Text(tt(m.Name), 158, y+13.5, 12, cWhite, alLeft)
-		c.Text(tt(m.Desc), 158, y+25, 8.6, pal['l'], alLeft)
+		c.Text(nm, 158, y+13.5, 12, cWhite, alLeft)
+		c.Text(ds, 158, y+25, 8.6, pal['l'], alLeft)
 		if on && a.t/16%2 == 0 {
 			c.Text(">", 444, y+20, 14, cGold, alCenter)
 		}

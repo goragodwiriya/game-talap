@@ -275,3 +275,28 @@ func TestMazeBots(t *testing.T) {
 		t.Logf("โหมด %d ผล(แพ้,P1,P2,ร่วม,เสมอ) %v เฉลี่ย %d วินาที ด่าน %.1f", mode, res, dur/9, float64(stage)/9)
 	}
 }
+
+// ทุกโหมดต้องเริ่มเล่น 1 คนได้ และข้อความหน้าเลือกโหมดต้องไม่พูดถึงเพื่อนร่วมทีม
+func TestOnePlayerModes(t *testing.T) {
+	old := cfg
+	defer func() { cfg = old }()
+	for _, ct := range carts {
+		for i, m := range ct.Modes {
+			if !m.VS && m.One[0] == "" {
+				t.Errorf("%s: ไม่มีข้อความสำหรับ 1 คน", m.Name[0])
+			}
+			for _, w := range []int{plSolo, plCPU} {
+				cfg.Players = w
+				who := players(m.VS)
+				if who == plDuo || m.VS && who != plCPU {
+					t.Fatalf("%s: ผู้เล่น %d", m.Name[0], who)
+				}
+				g := ct.New(i, 5)
+				b := setup(g, who, 1, 5)
+				if (b != nil) != (who == plCPU) {
+					t.Fatalf("%s: เครื่องไม่ตรงกับที่เลือก", m.Name[0])
+				}
+			}
+		}
+	}
+}
