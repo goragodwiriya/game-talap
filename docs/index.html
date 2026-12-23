@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- ชื่อเกมคือ "เกมส์ตลับ" ที่อยู่ repo คือ goragodwiriya/game-talap ถ้าเปลี่ยน ให้ค้นและแทนที่สองคำนี้ในไฟล์นี้ไฟล์เดียว -->
+<title>เกมส์ตลับ | 8 เกม เล่น 1 หรือ 2 คนบนเครื่องเดียว</title>
+<meta name="description" content="เกมส์ตลับ รวม 8 เกมสไตล์ตลับ เล่นคนเดียว เล่นกับเครื่อง หรือเล่นสองคนบนคอมพิวเตอร์เครื่องเดียว มีทั้ง Windows และ Linux">
+<meta property="og:type" content="website">
+<meta property="og:title" content="เกมส์ตลับ">
+<meta property="og:description" content="8 เกมสไตล์ตลับ เล่น 1 หรือ 2 คนบนคอมพิวเตอร์เครื่องเดียว มีทั้ง Windows และ Linux">
+<meta property="og:image" content="https://goragodwiriya.github.io/game-talap/site/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#3f74d8">
+<link rel="icon" href="site/img/icon.png">
+<link rel="preload" href="site/fonts/chakra-petch-thai-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="sky" aria-hidden="true">
+    <i class="sun"></i>
+    <img class="cloud c1" src="site/img/cloud0.webp" alt=""><img class="cloud c2" src="site/img/cloud1.webp" alt=""><img class="cloud c3" src="site/img/cloud2.webp" alt=""><img class="cloud c4" src="site/img/cloud0.webp" alt="">
+    <i class="far"></i><i class="mid"></i><i class="near"></i>
+    <img class="kite k0" src="site/img/kite0.webp" alt=""><img class="kite k1" src="site/img/kite1.webp" alt="">
+  </div>
+  <nav aria-label="เมนู">
+    <a href="#games">เกม</a><a href="#keys">ปุ่มบังคับ</a><a href="#download">ดาวน์โหลด</a>
+  </nav>
+  <div class="lead">
+    <h1>เกมส์ตลับ</h1>
+    <p><b>8 เกมสไตล์ตลับในแอปเดียว</b> <b>เล่นคนเดียวก็ได้</b> <b>เล่นสองคนบนเครื่องเดียวก็สนุก</b></p>
+    <div class="go">
+      <a class="btn gold" data-os="win" href="https://github.com/goragodwiriya/game-talap/releases/latest/download/GameTalap-windows-x64.zip">โหลดสำหรับ Windows</a>
+      <a class="btn" data-os="linux" href="https://github.com/goragodwiriya/game-talap/releases/latest/download/game-talap-linux-x64.tar.gz">โหลดสำหรับ Linux</a>
+    </div>
+    <p class="small">เล่นบนคอมพิวเตอร์ 64 บิต</p>
+  </div>
+  <div class="cast">
+    <img class="bush" src="site/img/bush.webp" alt="">
+    <button class="who" type="button" aria-label="ให้เงาะกระโดด"><img src="site/img/ngo.webp" alt="เงาะ ตัวเอกของผู้เล่น 1" width="450" height="420"></button>
+    <img class="king" src="site/img/durian.webp" alt="ราชาทุเรียน" width="364" height="400">
+    <button class="who" type="button" aria-label="ให้มังคุดกระโดด"><img src="site/img/mangkhut.webp" alt="มังคุด ตัวเอกของผู้เล่น 2" width="450" height="420"></button>
+    <img class="flower" src="site/img/flower0.webp" alt="">
+  </div>
+</header>
+
+<main>
+<section class="games" id="games">
+  <div class="wrap">
+    <h2>เลือกตลับที่อยากเล่น</h2>
+    <p class="sub">ทุกเกมเล่นได้ทั้ง 1 และ 2 คน กดที่ภาพเพื่อดูใหญ่</p>
+    <ul class="shelf">
+      <li class="cart" style="--b:#58b368;--e:#a5dd7a">
+        <a class="scr" href="site/shots/tank.webp"><img src="site/shots/tank.webp" alt="รถถังสองคันล้อมราชาทุเรียนไว้กลางสวน" width="1280" height="720" loading="lazy"></a>
+        <div class="label"><h3>รถถังพิทักษ์สวน</h3><p>ขับรถถังปกป้องราชาทุเรียนจากกองทัพแมลง</p>
+        <p class="mode">ช่วยกัน 8 ด่าน หรือดวลกัน</p><dl><dt>A</dt><dd>ยิง</dd><dt>B</dt><dd>วางกับระเบิด</dd></dl></div>
+      </li>
+      <li class="cart" style="--b:#e5484d;--e:#f58fb5">
+        <a class="scr" href="site/shots/platformer.webp"><img src="site/shots/platformer.webp" alt="เงาะกับมังคุดบนเนินหญ้ายามเช้า" width="1280" height="720" loading="lazy"></a>
+        <div class="label"><h3>เงาะกับมังคุดผจญภัย</h3><p>วิ่ง กระโดด เหยียบแมลง แล้วไปตีระฆังปลายทาง</p>
+        <p class="mode">ช่วยกัน 5 ด่าน หรือแข่งเก็บหิ่งห้อย</p><dl><dt>A</dt><dd>กระโดด</dd><dt>B</dt><dd>พุ่ง</dd></dl></div>
+      </li>
+      <li class="cart" style="--b:#f58a3c;--e:#ffd166">
+        <a class="scr" href="site/shots/firecracker.webp"><img src="site/shots/firecracker.webp" alt="เขาวงกตลังไม้ในงานวัดตอนกลางคืน" width="1280" height="720" loading="lazy"></a>
+        <div class="label"><h3>ประทัดป่วนงานวัด</h3><p>วางประทัดระเบิดลัง ดักอีกฝ่ายให้จนมุม</p>
+        <p class="mode">ดวลกัน หรือรวมทีมสู้แมลง</p><dl><dt>A</dt><dd>วางประทัด</dd><dt>B</dt><dd>กระโดดข้ามช่อง</dd></dl></div>
+      </li>
+      <li class="cart" style="--b:#a35bd0;--e:#f58fb5">
+        <a class="scr" href="site/shots/kite.webp"><img src="site/shots/kite.webp" alt="ว่าวสองตัวสู้กับหนอนแก้วยักษ์ตอนพระอาทิตย์ตก" width="1280" height="720" loading="lazy"></a>
+        <div class="label"><h3>ฝูงบินว่าว</h3><p>ขี่ว่าวจุฬากับปักเป้า ลุยฝูงแมลงและหัวหน้าด่าน</p>
+        <p class="mode">ช่วยกัน 3 ด่าน หรือแข่งแต้ม</p><dl><dt>A</dt><dd>ยิง</dd><dt>B</dt><dd>ขึงสายป่าน</dd></dl></div>
+      </li>
+      <li class="cart" style="--b:#2fa88c;--e:#9cf0c8">
+        <a class="scr" href="site/shots/snake.webp"><img src="site/shots/snake.webp" alt="นาคสีส้มกับนาคสีม่วงเลื้อยเก็บชมพู่ในสวน" width="1280" height="720" loading="lazy"></a>
+        <div class="label"><h3>นาคน้อยกินผลไม้</h3><p>เลื้อยเก็บผลไม้ให้ตัวยาว แต่อย่าชนอะไรเข้า</p>
+        <p class="mode">ช่วยกัน 8 ด่าน หรือดวลหาง</p><dl><dt>A</dt><dd>เร่ง</dd><dt>B</dt><dd>พ่นไฟ</dd></dl></div>
+      </li>
+      <li class="cart" style="--b:#2f78d0;--e:#9cd4ff">
+        <a class="scr" href="site/shots/race.webp"><img src="site/shots/race.webp" alt="ตุ๊กตุ๊กบนถนน" width="1280" height="720" loading="lazy"></a>
+        <div class="label"><h3>ตุ๊กตุ๊กซิ่ง</h3><p>@RACE_TAG@</p>
+        <p class="mode">@RACE_MODE@</p><dl><dt>A</dt><dd>@RACE_A@</dd><dt>B</dt><dd>@RACE_B@</dd></dl></div>
+      </li>
+      <li class="cart" style="--b:#4a48b8;--e:#b0b4ff">
+        <a class="scr" href="site/shots/rocket.webp"><img src="site/shots/rocket.webp" alt="บั้งไฟยิงสู้ยานกระติ๊บข้าวเหนียวในอวกาศ" width="1280" height="720" loading="lazy"></a>
+        <div class="label"><h3>บั้งไฟตะลุยอวกาศ</h3><p>ขี่บั้งไฟยิงหินอวกาศและยานกระติ๊บ</p>
+        <p class="mode">ช่วยกัน 10 รอบ หรือดวลรอบดวงอาทิตย์</p><dl><dt>A</dt><dd>ยิง</dd><dt>B</dt><dd>เกราะ</dd></dl></div>
+      </li>
+      <li class="cart" style="--b:#c8487c;--e:#ffb8d0">
+        <a class="scr" href="site/shots/maze.webp"><img src="site/shots/maze.webp" alt="เขาวงกตพุ่มไม้ มีผีตาโขนเดินไล่" width="1280" height="720" loading="lazy"></a>
+        <div class="label"><h3>เขาวงกตผีตาโขน</h3><p>เก็บลูกชุบให้เกลี้ยงเขาวงกต ก่อนผีตาโขนจะจับได้</p>
+        <p class="mode">ช่วยกัน 8 เขาวงกต หรือแข่งเก็บลูกชุบ</p><dl><dt>A</dt><dd>วิ่งเร็ว</dd><dt>B</dt><dd>ตีกลอง</dd></dl></div>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="keys" id="keys">
+  <div class="wrap">
+    <div class="solo">
+      <div>
+        <h2>มาคนเดียว เครื่องเล่นด้วย</h2>
+        <p>เลือกเกมแล้วจะถามก่อนว่าเล่น 1 คนหรือ 2 คน ถ้ามาคนเดียว โหมดแข่งกันจะมีเครื่องเป็นคู่แข่ง ปรับความเก่งได้ 3 ระดับ</p>
+        <p>โหมดช่วยกันเลือกได้ว่าจะลุยเดี่ยว หรือให้เครื่องมาเป็นเพื่อน</p>
+      </div>
+      <img src="site/shots/players.webp" alt="หน้าจอเลือกว่าจะเล่น 1 คนหรือ 2 คน" width="960" height="540" loading="lazy">
+    </div>
+    <h2>นั่งข้างกัน ใช้คีย์บอร์ดเดียว</h2>
+    <div class="pads">
+      <div class="pad p1">
+        <h3><img src="site/img/ngo.webp" alt="" width="64" height="60">ผู้เล่น 1 เงาะ</h3>
+        <div class="kb">
+          <div class="dir"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+          <div class="ab"><span><kbd>F</kbd>ปุ่ม A</span><span><kbd>G</kbd>ปุ่ม B</span></div>
+        </div>
+      </div>
+      <div class="pad p2">
+        <h3><img src="site/img/mangkhut.webp" alt="" width="64" height="60">ผู้เล่น 2 มังคุด</h3>
+        <div class="kb">
+          <div class="dir"><kbd aria-label="ลูกศรขึ้น">↑</kbd><kbd aria-label="ลูกศรซ้าย">←</kbd><kbd aria-label="ลูกศรลง">↓</kbd><kbd aria-label="ลูกศรขวา">→</kbd></div>
+          <div class="ab"><span><kbd>/</kbd>ปุ่ม A</span><span><kbd>.</kbd>ปุ่ม B</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="more"><span><kbd>Enter</kbd>ยืนยัน</span><span><kbd>Esc</kbd>พักเกม</span><span><kbd>F11</kbd>เต็มจอ</span></p>
+    <p class="note">เล่นคนเดียวใช้ปุ่มชุดไหนก็ได้ เปลี่ยนปุ่มและสลับภาษาไทยกับอังกฤษได้ในหน้าตั้งค่า ใช้จอยเกมสองตัวได้ด้วย</p>
+  </div>
+</section>
+
+<section class="get" id="download">
+  <div class="sky2" aria-hidden="true"><img src="site/img/moon.webp" alt=""><i class="far"></i><i class="mid"></i><i class="near"></i></div>
+  <div class="wrap">
+    <h2>โหลดไปเล่นเลย</h2>
+    <div class="boxes">
+      <div class="box">
+        <h3>Windows</h3>
+        <a class="btn gold" href="https://github.com/goragodwiriya/game-talap/releases/latest/download/GameTalap-windows-x64.zip">โหลดไฟล์ .zip</a>
+        <ol><li>แตกไฟล์ zip</li><li>ดับเบิลคลิก <code>GameTalap.exe</code></li></ol>
+        <p>Windows อาจเตือนว่าไม่รู้จักผู้ผลิต เพราะไฟล์ยังไม่ได้เซ็นชื่อดิจิทัล</p>
+      </div>
+      <div class="box">
+        <h3>Linux</h3>
+        <a class="btn gold" href="https://github.com/goragodwiriya/game-talap/releases/latest/download/game-talap-linux-x64.tar.gz">โหลดไฟล์ .tar.gz</a>
+        <ol><li>แตกไฟล์ <code>tar xzf game-talap-linux-x64.tar.gz</code></li><li>เปิดเกม <code>./game-talap/game-talap</code></li></ol>
+        <p>ต้องมี X11 หรือ XWayland และไดรเวอร์ OpenGL</p>
+      </div>
+    </div>
+    <p class="tested">ตอนนี้ทดสอบบน Linux และเปิดไฟล์ Windows ผ่านโปรแกรมจำลอง ยังไม่ได้ลองบนเครื่อง Windows จริงหรือกับจอยจริง ถ้าเจอปัญหา <a href="https://github.com/goragodwiriya/game-talap/issues">แจ้งได้ที่ GitHub</a></p>
+  </div>
+  <footer>
+    <div class="cast" aria-hidden="true"><img class="mush" src="site/img/mush0.webp" alt=""><img src="site/img/ngo.webp" alt=""><img src="site/img/mangkhut.webp" alt=""><img class="mush" src="site/img/mush1.webp" alt=""></div>
+    <div class="foot"><p>ตัวละคร ด่าน ภาพ เสียง และเพลงออกแบบใหม่ทั้งหมด</p>
+    <p><a href="https://github.com/goragodwiriya/game-talap">โค้ดบน GitHub</a><a href="https://github.com/goragodwiriya/game-talap/releases/latest">รุ่นล่าสุด</a></p></div>
+  </footer>
+</section>
+</main>
+
+<dialog id="view" aria-label="ภาพจากเกม"><img alt=""><button type="button">ปิด</button></dialog>
+<script src="site/page.js"></script>
+</body>
+</html>
