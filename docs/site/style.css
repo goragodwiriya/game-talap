@@ -116,11 +116,11 @@ footer .cast .mush{width:calc(20*var(--u))}
 
 dialog{border:0;padding:0;background:none;max-width:min(1280px,96vw);width:100%}
 dialog::backdrop{background:#0c0820e6}
-dialog img{width:100%;border:5px solid var(--ink);border-radius:16px;box-shadow:0 0 0 3px #a48cf0}
+dialog img{width:100%;border:5px solid var(--ink);border-radius:16px}
 dialog button{display:block;margin:16px auto 6px;min-height:48px;padding:0 30px;border:3px solid var(--ink);border-radius:14px;background:var(--gold);font:700 18px/1 Chakra,sans-serif;color:var(--ink);cursor:pointer}
 
 @media(max-width:1080px){.shelf{grid-template-columns:repeat(3,1fr)}}
-@media(max-width:860px){.k0{left:7%;top:44%}.k1{right:8%;top:47%}.sky2 img{right:4%;top:-14px;width:64px}.shelf{grid-template-columns:repeat(2,1fr)}.solo{grid-template-columns:1fr}}
+@media(max-width:860px){.k0{left:7%;top:44%}.k1{right:8%;top:47%}.sky2 img{right:4%;top:8px;width:58px}.shelf{grid-template-columns:repeat(2,1fr)}.solo{grid-template-columns:1fr}}
 @media(max-width:640px){
   .pads,.boxes{grid-template-columns:1fr}
   .go{flex-direction:column;align-items:center}.go .btn{width:min(320px,100%)}
